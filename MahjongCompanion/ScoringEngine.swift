@@ -3,7 +3,7 @@ import Foundation
 // MARK: - Settings
 
 /// Table rules that change how money moves.
-nonisolated struct GameSettings: Equatable, Sendable {
+nonisolated struct GameSettings: Equatable, Sendable, Codable {
     /// Most a player may be down (in cents). `nil` means no limit.
     var lossLimit: Int? = 500
     /// A win with no jokers doubles its base value.
@@ -20,14 +20,14 @@ nonisolated struct GameSettings: Equatable, Sendable {
 
 // MARK: - Events
 
-nonisolated enum JokerType: Equatable, Sendable {
+nonisolated enum JokerType: Hashable, Sendable, Codable {
     case withJokers
     case jokerless
     /// Singles and pairs hands never double, even when jokerless.
     case singlesAndPairs
 }
 
-nonisolated enum WinSource: Equatable, Sendable {
+nonisolated enum WinSource: Hashable, Sendable, Codable {
     /// Won on another player's discard (`from` is the thrower's seat index).
     case discard(from: Int)
     /// Self-picked, including swapping for a joker.
@@ -36,7 +36,7 @@ nonisolated enum WinSource: Equatable, Sendable {
 
 /// One entry in the game log. `value` is the number printed on the card, in cents.
 /// Players are seat indexes 0...3 (index 0 is the first East).
-nonisolated enum GameEvent: Equatable, Sendable {
+nonisolated enum GameEvent: Equatable, Sendable, Codable {
     case win(winner: Int, source: WinSource, value: Int, jokers: JokerType, thrownInHotWall: Bool = false)
     case wallGame
     case abandoned(caller: Int)
@@ -135,14 +135,21 @@ nonisolated struct GameState: Equatable, Sendable {
 
     private func isValid(_ seat: Int) -> Bool { (0..<Self.playerCount).contains(seat) }
 
+    /// The most `seat` can still pay right now: `lossLimit + balance`, never below 0.
+    /// `nil` means there is no limit (or the seat is invalid).
+    func lossRoom(for seat: Int, settings: GameSettings) -> Int? {
+        guard isValid(seat), let limit = settings.lossLimit else { return nil }
+        return max(0, limit + balances[seat])
+    }
+
     /// Moves money, capped at `lossLimit + payer's current balance`.
     /// Invalid seats, self-payments and non-positive amounts are ignored.
     private mutating func charge(_ payer: Int, to payee: Int, _ owed: Int,
                                  _ settings: GameSettings, _ made: inout [Payment]) {
         guard isValid(payer), isValid(payee), payer != payee, owed > 0 else { return }
         var paid = owed
-        if let limit = settings.lossLimit {
-            paid = min(owed, max(0, limit + balances[payer]))
+        if let room = lossRoom(for: payer, settings: settings) {
+            paid = min(owed, room)
         }
         balances[payer] -= paid
         balances[payee] += paid
