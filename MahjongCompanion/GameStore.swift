@@ -98,7 +98,7 @@ final class GameStore {
 
     // MARK: Setup
 
-    static let emptyNames = ["", "", "", ""]
+    nonisolated static let emptyNames = ["", "", "", ""]
 
     static var defaultFileURL: URL? {
         try? FileManager.default

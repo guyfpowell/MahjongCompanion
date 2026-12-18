@@ -128,7 +128,7 @@ struct HomeView: View {
     private var fullRows: some View {
         let owed = store.owedSummary
         let ended = store.endedSessions.count
-        return VStack(spacing: 0) {
+        VStack(spacing: 0) {
             HairLine()
             fullRow("Still owed",
                     subtitle: owed.count == 0 ? "Everyone is square"
