@@ -7,22 +7,36 @@ enum Route: Hashable {
     case problem
     case hands
     case settle
+    case settings
+    case crew
+    case standings
+    case owed
+    case history
+    case session(UUID)
 }
 
 /// Decides between Setup and Table, and owns the navigation path.
 struct RootView: View {
     @Environment(GameStore.self) private var store
+    @Environment(Access.self) private var access
+    @Environment(BookInbox.self) private var inbox
     @State private var path: [Route] = []
 
     var body: some View {
         NavigationStack(path: $path) {
             Group {
-                if store.inProgress {
-                    TableView()
-                } else {
-                    SetupView(store: store)
+                switch store.screen {
+                case .home:
+                    HomeView(onStart: {
+                        // A third free session opens the paywall instead.
+                        if access.canStartSession { store.startSession() } else { access.requestPaywall() }
+                    })
+                case .setup: SetupView(store: store)
+                case .table: TableView()
                 }
             }
+            // A new line-up gets a fresh Take your seats, not the last one's typing.
+            .id(store.lineUpID)
             .navigationDestination(for: Route.self) { route in
                 switch route {
                 case let .record(winner, editing):
@@ -37,14 +51,49 @@ struct RootView: View {
                 case .hands:
                     HandsView()
                 case .settle:
-                    SettleView(onNewNight: { path.removeAll() })
+                    SettleView(onLeave: { path.removeAll() })
+                case .crew:
+                    CrewView()
+                case .standings:
+                    StandingsView()
+                case .owed:
+                    StillOwedView()
+                case .history:
+                    HistoryView()
+                case .session(let id):
+                    SessionDetailView(sessionID: id)
+                case .settings:
+                    SettingsView(onReset: {
+                        store.resetEverything()
+                        #if DEBUG
+                        access.debugResetAllowance()
+                        #endif
+                        path.removeAll()
+                    })
                 }
             }
         }
         .tint(Theme.brassLink)
+        .sheet(item: Binding(get: { inbox.pending.map(PendingBook.init) }, set: { if $0 == nil { inbox.pending = nil } })) { item in
+            ReceiveBookView(book: item.book)
+        }
+        .alert("Can\u{2019}t open that", isPresented: Binding(get: { inbox.problem != nil }, set: { if !$0 { inbox.problem = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(inbox.problem ?? "")
+        }
+        .sheet(isPresented: Binding(get: { access.paywallShowing }, set: { access.paywallShowing = $0 })) {
+            PaywallView()
+        }
         // A win gets a success tap.
         .sensoryFeedback(trigger: store.winTotal) { old, new in new > old ? .success : nil }
         // The table is dark, so the status bar and system sheets are too.
         .preferredColorScheme(.dark)
     }
+}
+
+/// A book waiting to be added, so a sheet can be shown for it.
+private struct PendingBook: Identifiable {
+    let book: Book
+    var id: Date { book.sentAt }
 }

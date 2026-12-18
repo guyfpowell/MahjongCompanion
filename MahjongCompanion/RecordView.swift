@@ -130,7 +130,7 @@ struct RecordView: View {
             }
             HairLine()
             columns {
-                ForEach(made, id: \.payer) { payment in
+                ForEach(made.filter { !$0.isBet }, id: \.payer) { payment in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(store.payerHeading(payment)).themeText(.label)
                         Text(Money.plain(payment.paid)).themeText(.money)
@@ -143,6 +143,14 @@ struct RecordView: View {
                 }
             }
             .frame(minHeight: 60, alignment: .top)
+
+            // The sitter-out's bet is paid on its own line.
+            if let bet = store.betLine(made, inHand: editing.map(store.hand(ofEventAt:)) ?? store.state.handsEnded) {
+                Text(bet)
+                    .themeText(.label, color: Theme.heroAmount)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(bet)
+            }
 
             Button(editing == nil ? "Record and deal again" : "Save correction", action: finish)
                 .buttonStyle(LacquerButtonStyle())

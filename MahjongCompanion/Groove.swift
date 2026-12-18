@@ -81,7 +81,7 @@ struct Groove<Option: Hashable>: View {
         }
         .padding(6)
         .padding(.bottom, 4)
-        .background { track }
+        .background { GrooveTrack() }
         .animation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(duration: 0.35, bounce: 0.2), value: selection)
         .sensoryFeedback(.selection, trigger: selection)
         .accessibilityElement(children: .contain)
@@ -116,10 +116,13 @@ struct Groove<Option: Hashable>: View {
             tile.matchedGeometryEffect(id: "chip", in: chip)
         }
     }
+}
 
-    private var track: some View {
+/// The recessed dark track behind a set of choices.
+struct GrooveTrack: View {
+    var body: some View {
         let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
-        return shape
+        shape
             .fill(Theme.groove)
             .overlay {
                 // Inner shadow: a blurred dark edge, pushed down and clipped to the track.

@@ -196,7 +196,7 @@ struct ProblemView: View {
 
     /// A groove of the four players, in seat order.
     private func players(selection: Binding<Int?>, excluding: Int?, includingNoOne: Bool = false) -> some View {
-        let seats = (0..<4).filter { $0 != excluding }
+        let seats = store.seated.filter { $0 != excluding }
         return Groove(options: seats + (includingNoOne ? [Self.noOne] : []), selection: selection) {
             $0 == Self.noOne ? "No one" : store.name($0)
         }

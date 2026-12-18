@@ -40,21 +40,29 @@ struct HandsView: View {
     @ViewBuilder
     private func ledgerRow(_ row: HandRow) -> some View {
         if row.isWin, case .win(let winner, _, _, _, _) = row.event {
-            NavigationLink(value: Route.record(winner: winner, editing: row.id)) { content(row) }
+            NavigationLink(value: Route.record(winner: winner, editing: row.id)) { LedgerRowView(row: row) }
                 .buttonStyle(.plain)
                 .accessibilityHint("Correct this win")
         } else {
-            content(row)
+            LedgerRowView(row: row)
         }
     }
+}
 
-    private func content(_ row: HandRow) -> some View {
+/// One line in a ledger of hands: a tile, what happened, and what changed hands.
+struct LedgerRowView: View {
+    let row: HandRow
+
+    var body: some View {
         HStack(alignment: .center, spacing: 14) {
             MiniTile(art: row.art)
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.title).themeText(.money)
                 if let detail = row.detail {
                     Text(detail).themeText(.body)
+                }
+                if let bet = row.bet {
+                    Text(bet).themeText(.body, color: Theme.brassLink)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

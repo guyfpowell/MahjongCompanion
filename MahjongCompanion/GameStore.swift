@@ -32,6 +32,8 @@ struct HandRow: Identifiable {
     /// Only wins can be reopened and corrected.
     let isWin: Bool
     let event: GameEvent
+    /// The sitter-out's bet on this hand, on its own line.
+    var bet: String? = nil
 }
 
 /// One line in the standings on the settle-up screen.
@@ -70,16 +72,29 @@ enum NightResult: Equatable {
 
 /// Holds the game and everything the screens need to show it.
 /// All scoring comes from the engine (`Game` / `GameState`); this only formats it and saves it.
+///
+/// `game` is always the line-up being played now. The session it belongs to, and every other
+/// session, live in `library`, which is saved as one versioned JSON file.
 @Observable
 final class GameStore {
     private(set) var game: Game
+    /// Whether the current line-up has been dealt (Take your seats is done).
     private(set) var inProgress: Bool
     /// Replayed from the log after every change.
     private(set) var state: GameState
     /// How the Setup pie row is set: which tile, and the remembered custom amount.
     private(set) var limitChoice: LossLimitChoice
+    /// Every session, and which one is running.
+    var library: Library
+    /// Ids of the current line-up's players, in seat order.
+    private(set) var playerIDs: [UUID]
+    private(set) var lineUpID: UUID
 
     @ObservationIgnored private let fileURL: URL?
+    /// The clock. Tests replace it.
+    @ObservationIgnored var now: () -> Date
+    /// Called once, when a session's third hand is recorded.
+    @ObservationIgnored var onThirdHand: ((Session) -> Void)?
 
     // MARK: Setup
 
@@ -89,48 +104,210 @@ final class GameStore {
         try? FileManager.default
             .url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
             .appendingPathComponent("MahjongCompanion", isDirectory: true)
-            .appendingPathComponent("game.json")
+            .appendingPathComponent("library.json")
     }
 
-    /// Loads the saved game from `fileURL` if there is one. Pass `nil` to never touch disk (previews).
-    init(fileURL: URL? = GameStore.defaultFileURL) {
+    /// Loads the saved library from `fileURL` if there is one. Pass `nil` to never touch disk (previews).
+    /// A game saved by the first version (`game.json`) loads as one session with one line-up.
+    init(fileURL: URL? = GameStore.defaultFileURL, now: @escaping () -> Date = Date.init) {
         self.fileURL = fileURL
-        let saved = fileURL.flatMap(Self.load)
-        let names = saved?.playerNames.count == GameState.playerCount ? saved?.playerNames : nil
-        let loaded = Game(playerNames: names ?? Self.emptyNames,
-                          settings: saved?.settings ?? GameSettings(),
-                          events: saved?.events ?? [])
-        game = loaded
-        state = loaded.state
-        inProgress = (names != nil) && (saved?.inProgress ?? false)
-        limitChoice = LossLimitChoice(limit: loaded.settings.lossLimit,
-                                      otherSelected: saved?.otherLimitSelected,
-                                      customDollars: saved?.customLimitDollars)
+        self.now = now
+        let loaded = fileURL.flatMap(Self.loadLibrary) ?? Library()
+        library = loaded
+        let lineUp = loaded.currentSession?.lineUps.last ?? Self.template(from: loaded)
+        game = lineUp.game
+        state = lineUp.game.state
+        playerIDs = lineUp.players.map(\.id)
+        lineUpID = lineUp.id
+        inProgress = loaded.currentSession != nil && lineUp.started
+        limitChoice = LossLimitChoice(limit: lineUp.settings.lossLimit,
+                                      otherSelected: lineUp.otherLimitSelected,
+                                      customDollars: lineUp.customLimitDollars)
     }
 
-    /// For previews and tests: start from a ready-made game.
-    init(game: Game, inProgress: Bool, fileURL: URL? = nil) {
+    /// For previews and tests: start from a ready-made game, as one running session.
+    init(game: Game, inProgress: Bool, fileURL: URL? = nil, now: @escaping () -> Date = Date.init) {
         self.fileURL = fileURL
+        self.now = now
         self.game = game
         self.state = game.state
         self.inProgress = inProgress
         self.limitChoice = LossLimitChoice(limit: game.settings.lossLimit)
+        let players = game.playerNames.map { Player(name: $0) }
+        let lineUp = LineUp(players: players, settings: game.settings, events: game.events,
+                            handSetups: game.handSetups.isEmpty ? nil : game.handSetups, started: inProgress)
+        let started = now()
+        let session = Session(startedAt: started, firstHandAt: game.events.isEmpty ? nil : started,
+                              lineUps: [lineUp])
+        self.library = Library(sessions: [session], currentSessionID: session.id)
+        self.playerIDs = players.map(\.id)
+        self.lineUpID = lineUp.id
+    }
+
+    /// A blank line-up that carries over the rules from the most recent session.
+    static func template(from library: Library) -> LineUp {
+        let last = library.sessions.last?.lineUps.last
+        return LineUp(players: emptyNames.map { Player(name: $0) },
+                      settings: library.houseRules ?? last?.settings ?? GameSettings(),
+                      customLimitDollars: last?.customLimitDollars,
+                      otherLimitSelected: last?.otherLimitSelected)
+    }
+
+    func load(_ lineUp: LineUp) {
+        game = lineUp.game
+        state = game.state
+        playerIDs = lineUp.players.map(\.id)
+        lineUpID = lineUp.id
+        inProgress = lineUp.started
+        limitChoice = LossLimitChoice(limit: lineUp.settings.lossLimit,
+                                      otherSelected: lineUp.otherLimitSelected,
+                                      customDollars: lineUp.customLimitDollars)
+    }
+
+    // MARK: Sessions
+
+    var sessionIndex: Int? {
+        guard let id = library.currentSessionID else { return nil }
+        return library.sessions.firstIndex { $0.id == id && $0.isRunning }
+    }
+
+    /// The session being played, if there is one.
+    var session: Session? { sessionIndex.map { library.sessions[$0] } }
+
+    var hasRunningSession: Bool { sessionIndex != nil }
+
+    enum Screen { case home, setup, table }
+
+    /// Home when nothing is running, else Take your seats or the table.
+    var screen: Screen {
+        guard hasRunningSession else { return .home }
+        return inProgress ? .table : .setup
+    }
+
+    /// Opens a session with a blank line-up, ready for Take your seats.
+    func startSession() {
+        discardEmptySessions()
+        let lineUp = Self.template(from: library)
+        let session = Session(startedAt: now(), lineUps: [lineUp])
+        library.sessions.append(session)
+        library.currentSessionID = session.id
+        load(lineUp)
+        save()
+    }
+
+    /// Leaves Take your seats on a session with no hands: the session is dropped and Home shows.
+    func cancelEmptySession() {
+        guard let i = sessionIndex, library.sessions[i].handsPlayed == 0 else { return }
+        library.sessions.remove(at: i)
+        library.currentSessionID = nil
+        load(Self.template(from: library))
+        save()
+    }
+
+    /// Same session, back to Take your seats with the current names filled in. Starts a new line-up.
+    func changePlayers() {
+        guard let i = sessionIndex else { return }
+        syncCurrent()
+        let previous = library.sessions[i].lineUps.last ?? Self.template(from: library)
+        let next = LineUp(players: previous.players, settings: previous.settings,
+                          customLimitDollars: previous.customLimitDollars,
+                          otherLimitSelected: previous.otherLimitSelected)
+        library.sessions[i].lineUps.append(next)
+        load(next)
+        save()
+    }
+
+    /// Whether Take your seats came from "Change players", so there is a table to go back to.
+    var canReturnToPreviousLineUp: Bool {
+        guard let session, !inProgress, session.lineUps.count > 1 else { return false }
+        return session.lineUps[session.lineUps.count - 2].started
+    }
+
+    /// Cancels "Change players": the empty new line-up goes and the old table comes back.
+    func returnToPreviousLineUp() {
+        guard canReturnToPreviousLineUp, let i = sessionIndex else { return }
+        library.sessions[i].lineUps.removeLast()
+        if let previous = library.sessions[i].lineUps.last { load(previous) }
+        save()
+    }
+
+    /// Marks the session ended and goes Home. A session with no hands is not kept.
+    func endSession() {
+        guard let i = sessionIndex else { return }
+        syncCurrent()
+        library.sessions[i].lineUps.removeAll { $0.events.isEmpty }
+        if library.sessions[i].lineUps.isEmpty {
+            library.sessions.remove(at: i)
+        } else {
+            library.sessions[i].endedAt = now()
+        }
+        library.currentSessionID = nil
+        load(Self.template(from: library))
+        save()
+    }
+
+    /// Deletes every session and starts again from Home.
+    func resetEverything() {
+        library = Library()
+        load(Self.template(from: library))
+        if let fileURL { try? FileManager.default.removeItem(at: fileURL) }
+    }
+
+    private func discardEmptySessions() {
+        library.sessions.removeAll { $0.isRunning && $0.handsPlayed == 0 }
+        library.currentSessionID = nil
+    }
+
+    /// When recording stops, once the first hand is down.
+    var sessionEndsAt: Date? { session?.expiresAt }
+
+    /// Twenty-four hours have passed since the session's first hand.
+    func sessionIsOver(at date: Date? = nil) -> Bool {
+        session?.hasExpired(at: date ?? now()) ?? false
     }
 
     // MARK: Changing the game
 
     /// `limitChoice` is the Setup pie row; its limit replaces `settings.lossLimit`.
-    func startPlaying(names: [String], settings: GameSettings, limitChoice: LossLimitChoice? = nil) {
+    /// `players` carry their ids (from the crew or the line-up before); without them each name
+    /// that matches the seat's earlier name keeps its id and the rest are new.
+    func startPlaying(names: [String], settings: GameSettings, limitChoice: LossLimitChoice? = nil,
+                      players: [Player]? = nil) {
         let choice = limitChoice ?? LossLimitChoice(limit: settings.lossLimit)
         var rules = settings
         rules.lossLimit = choice.limit
+        let seated = players ?? makePlayers(names: names)
+        if library.houseRules != rules {
+            library.houseRules = rules
+            library.houseRulesChangedAt = now()
+        }
+
+        if sessionIndex == nil { startSession() }
+        guard let i = sessionIndex else { return }
         self.limitChoice = choice
-        game = Game(playerNames: names, settings: rules)
+        game = Game(playerNames: seated.map(\.name), settings: rules)
+        playerIDs = seated.map(\.id)
         inProgress = true
+        // Reuse this line-up's slot in the session.
+        if !library.sessions[i].lineUps.contains(where: { $0.id == lineUpID }) {
+            library.sessions[i].lineUps.append(LineUp(id: lineUpID, players: seated))
+        }
         didChange()
     }
 
+    /// Players for these names: a seat whose name is unchanged keeps its player id.
+    func makePlayers(names: [String]) -> [Player] {
+        names.enumerated().map { index, name in
+            if game.playerNames.indices.contains(index), playerIDs.indices.contains(index),
+               game.playerNames[index] == name {
+                return Player(id: playerIDs[index], name: name)
+            }
+            return Player(name: name)
+        }
+    }
+
     func record(_ event: GameEvent) {
+        guard !sessionIsOver() else { return }
         game.append(event)
         didChange()
     }
@@ -153,29 +330,72 @@ final class GameStore {
 
     private func didChange() {
         state = game.state
+        syncCurrent()
+        let thirdHand = stampHand()
         save()
+        if let thirdHand { onThirdHand?(thirdHand) }
     }
+
+    /// Writes the line-up being played back into its session.
+    private func syncCurrent() {
+        guard let i = sessionIndex,
+              let j = library.sessions[i].lineUps.firstIndex(where: { $0.id == lineUpID }) else { return }
+        var lineUp = library.sessions[i].lineUps[j]
+        lineUp.players = zip(playerIDs, game.playerNames).map { Player(id: $0, name: $1) }
+        lineUp.settings = game.settings
+        lineUp.events = game.events
+        lineUp.handSetups = game.handSetups.isEmpty ? nil : game.handSetups
+        lineUp.started = inProgress
+        lineUp.customLimitDollars = limitChoice.customDollars
+        lineUp.otherLimitSelected = limitChoice.otherSelected
+        library.sessions[i].lineUps[j] = lineUp
+    }
+
+    /// Notes the first hand's time, and returns the session when its third hand has just been recorded.
+    private func stampHand() -> Session? {
+        guard let i = sessionIndex else { return nil }
+        if library.sessions[i].firstHandAt == nil, library.sessions[i].handsPlayed > 0 {
+            library.sessions[i].firstHandAt = now()
+        }
+        let session = library.sessions[i]
+        if session.handsPlayed >= Self.handsToCount, session.countedAsFree != true {
+            library.sessions[i].countedAsFree = true
+            return library.sessions[i]
+        }
+        return nil
+    }
+
+    /// A session counts against the free allowance once this many hands are recorded.
+    static let handsToCount = 3
 
     // MARK: Saving
 
+    /// Saves after a change made to `library` outside this file (crew, payments).
+    func commitLibrary() { save() }
+
     private func save() {
+        if let i = sessionIndex { library.sessions[i].modifiedAt = now() }
         guard let fileURL else { return }
-        let saved = SavedGame(playerNames: game.playerNames, settings: game.settings,
-                              events: game.events, inProgress: inProgress,
-                              customLimitDollars: limitChoice.customDollars,
-                              otherLimitSelected: limitChoice.otherSelected)
         do {
             try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(),
                                                     withIntermediateDirectories: true)
-            try JSONEncoder().encode(saved).write(to: fileURL, options: .atomic)
+            try Library.makeEncoder().encode(library).write(to: fileURL, options: .atomic)
         } catch {
             print("Could not save the game: \(error)")
         }
     }
 
-    private nonisolated static func load(_ url: URL) -> SavedGame? {
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return try? JSONDecoder().decode(SavedGame.self, from: data)
+    /// Reads the library, or the first version's `game.json` beside it.
+    private nonisolated static func loadLibrary(_ url: URL) -> Library? {
+        func read(_ url: URL) -> Library? {
+            guard let data = try? Data(contentsOf: url) else { return nil }
+            let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?
+                .contentModificationDate ?? Date()
+            return Library.decode(data, modified: modified)
+        }
+        if FileManager.default.fileExists(atPath: url.path) { return read(url) }
+        let old = url.deletingLastPathComponent().appendingPathComponent("game.json")
+        return read(old)
     }
 
     // MARK: Players
@@ -190,17 +410,74 @@ final class GameStore {
         game.playerNames.indices.contains(seat) ? game.playerNames[seat] : "Player \(seat + 1)"
     }
 
-    /// Everyone except `seat`, in seat order.
+    /// 4 or 5 players at this table.
+    var seats: Int { state.seats }
+
+    /// Who sits out this hand, with five players.
+    var sitter: Int? { state.sitter }
+
+    /// The seat the sitter-out is betting on this hand, if any.
+    var bet: Int? { state.bet }
+
+    /// Everyone playing this hand, in seat order.
+    var seated: [Int] { state.seated }
+
+    /// Whether the sitter-out can bet at this table.
+    var sitterCanBet: Bool { sitter != nil && settings.sitterOutBets }
+
+    /// Everyone playing this hand except `seat`, in seat order.
     func others(than seat: Int) -> [Int] {
-        (0..<GameState.playerCount).filter { $0 != seat }
+        seated.filter { $0 != seat }
+    }
+
+    /// Swaps who sits out this hand. East always plays.
+    func setSitter(_ seat: Int) {
+        guard seats == GameState.maxPlayers, seat != east else { return }
+        game.setSitter(seat, inHand: state.handsEnded)
+        didChange()
+    }
+
+    /// Who the sitter-out bets on this hand. `nil` clears the answer.
+    func setBet(_ seat: Int?) {
+        game.setBet(seat, inHand: state.handsEnded)
+        didChange()
+    }
+
+    /// "No bet" this hand.
+    func placeNoBet() { setBet(HandSetupEntry.noBet) }
+
+    /// Whether the sitter-out has answered "Betting on?" this hand.
+    var betDecided: Bool { state.betDecided }
+
+    /// The seat holding `wind` this hand.
+    func seat(holding wind: Wind) -> Int {
+        let order = (0..<seats).map { (east + $0) % seats }.filter { $0 != sitter }
+        return order[min(wind.rawValue, order.count - 1)]
+    }
+
+    /// Which hand (zero-based) the event at `index` belongs to.
+    func hand(ofEventAt index: Int) -> Int {
+        game.events.prefix(index).filter(\.endsHand).count
     }
 
     func balance(_ seat: Int) -> Int {
         state.balances.indices.contains(seat) ? state.balances[seat] : 0
     }
 
-    /// The wind a seat holds now. It moves round as East moves.
-    func wind(of seat: Int) -> Wind { Wind(seat: seat, east: east) }
+    /// The wind a seat holds now. It moves round as East moves; whoever sits out holds none.
+    func wind(of seat: Int) -> Wind { wind(of: seat, inHand: state.handsEnded) }
+
+    /// The wind `seat` held in `hand` (zero-based).
+    func wind(of seat: Int, inHand hand: Int) -> Wind {
+        let sitter = state.sitter(inHand: hand)
+        var index = 0
+        var current = hand % seats
+        while current != seat, index < seats {
+            if current != sitter { index += 1 }
+            current = (current + 1) % seats
+        }
+        return Wind(rawValue: min(index, Wind.allCases.count - 1)) ?? .east
+    }
 
     // MARK: Pie
 
@@ -258,8 +535,20 @@ final class GameStore {
 
     func isCapped(_ payment: Payment) -> Bool { payment.paid < payment.owed }
 
-    /// Total actually paid.
-    func total(of payments: [Payment]) -> Int { payments.reduce(0) { $0 + $1.paid } }
+    /// Total actually paid, not counting the sitter-out's bet, which has its own line.
+    func total(of payments: [Payment]) -> Int { payments.filter { !$0.isBet }.reduce(0) { $0 + $1.paid } }
+
+    /// The sitter-out's bet in hand `hand` (zero-based), as one line: "Dana collects $1.60" or
+    /// "Dana pays $0.50". `nil` when no bet money moved.
+    func betLine(_ payments: [Payment], inHand hand: Int) -> String? {
+        guard let sitter = state.sitter(inHand: hand) else { return nil }
+        let net = payments.filter(\.isBet).reduce(0) { total, p in
+            p.payee == sitter ? total + p.paid : p.payer == sitter ? total - p.paid : total
+        }
+        guard net != 0 else { return nil }
+        let who = "\(name(sitter)), sitting out,"
+        return net > 0 ? "\(who) collects \(Money.plain(net))" : "\(who) pays \(Money.plain(-net))"
+    }
 
     /// "Linda pays", for the column heading over an amount.
     func payerHeading(_ p: Payment) -> String { "\(name(p.payer)) pays" }
@@ -348,7 +637,7 @@ final class GameStore {
         switch event {
         case .win(let winner, _, _, _, _):
             // The winner's wind in the hand they won.
-            return .wind(Wind(seat: winner, east: (handNumber - 1) % GameState.playerCount))
+            return .wind(wind(of: winner, inHand: handNumber - 1))
         case .wrongTileNamed: return .oneDot
         case .abandoned, .falseMahjong: return .dragonRed
         case .wrongChallenge: return .dragonGreen
@@ -368,7 +657,7 @@ final class GameStore {
             if case .win = event { isWin = true }
             rows.append(HandRow(id: index, handNumber: hand, title: wording.title, detail: wording.detail,
                                 amount: paid > 0 ? paid : nil, art: art(for: event, handNumber: hand),
-                                isWin: isWin, event: event))
+                                isWin: isWin, event: event, bet: betLine(made, inHand: hand - 1)))
             if event.endsHand { hand += 1 }
         }
         return rows.reversed()
@@ -376,7 +665,16 @@ final class GameStore {
 
     // MARK: Settle up
 
-    var transfers: [Transfer] { game.settleUp }
+    /// Every player's total across all the line-ups in the session, matched by player id.
+    var totals: SessionTotals {
+        if let session { return session.totals }
+        var totals = SessionTotals()
+        totals.add(players: zip(playerIDs, game.playerNames).map { Player(id: $0, name: $1) },
+                   balances: game.balances, wins: Session.wins(in: game))
+        return totals
+    }
+
+    var transfers: [Transfer] { totals.transfers }
 
     func winCount(for seat: Int) -> Int {
         game.events.filter { event in
@@ -385,23 +683,32 @@ final class GameStore {
         }.count
     }
 
-    /// Best balance first; seat order breaks ties.
+    /// Best balance first; first-seen order breaks ties.
     var standings: [Standing] {
-        (0..<GameState.playerCount)
-            .map { Standing(id: $0, name: name($0), wins: winCount(for: $0), balance: balance($0)) }
+        let totals = totals
+        return totals.players.indices
+            .map { Standing(id: $0, name: totals.players[$0].name, wins: totals.wins[$0],
+                            balance: totals.balances[$0]) }
             .sorted { ($0.balance, -$0.id) > ($1.balance, -$1.id) }
     }
 
     /// Who took the night: one clear leader, a tie at the top, or nobody ahead.
     var nightResult: NightResult {
-        let balances = (0..<GameState.playerCount).map(balance)
+        let balances = totals.balances
         guard let top = balances.max(), top > 0 else { return .allSquare }
         let leaders = balances.indices.filter { balances[$0] == top }
         return leaders.count == 1 ? .winner(seat: leaders[0], amount: top) : .honoursEven(amount: top)
     }
 
+    /// "Bev pays Joan"
+    func transferNames(_ t: Transfer) -> String {
+        let players = totals.players
+        return "\(players[t.from].name) pays \(players[t.to].name)"
+    }
+
+    /// "Bev pays Joan $4.40"
     func transferText(_ t: Transfer) -> String {
-        "\(name(t.from)) pays \(name(t.to)) \(Money.plain(t.amount))"
+        "\(transferNames(t)) \(Money.plain(t.amount))"
     }
 
     var shareText: String {

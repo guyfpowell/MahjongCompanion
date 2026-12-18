@@ -1,46 +1,272 @@
 import SwiftUI
 
-/// "Take your seats": four wind tiles on a rack with the names written on them,
-/// then the house rules in grooves, then the one red action.
+/// "Take your seats": wind tiles on a rack with the names written on them, the house rules
+/// in a line, then the one red action. Four or five can play; with five, one sits out each hand.
 struct SetupView: View {
     let store: GameStore
 
     @State private var names: [String]
+    @State private var fifth: Bool
     @State private var choice: LossLimitChoice
     @State private var jokerlessDoubles: Bool?
     @State private var hotWall: Bool?
+    @State private var sitterOutBets: Bool?
+    @State private var showingRules = false
+    /// Full version: the crew members seated so far, in seat order.
+    @State private var picked: [CrewMember] = []
+    @State private var addingCrewMember = false
+    @State private var newCrewName = ""
     @FocusState private var focused: Int?
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(Access.self) private var access
 
     init(store: GameStore) {
         self.store = store
         let saved = store.names
-        _names = State(initialValue: Wind.allCases.indices.map { saved.indices.contains($0) ? saved[$0] : "" })
+        _names = State(initialValue: (0..<GameState.maxPlayers).map { saved.indices.contains($0) ? saved[$0] : "" })
+        _fifth = State(initialValue: saved.count == GameState.maxPlayers)
         _choice = State(initialValue: store.limitChoice)
         _jokerlessDoubles = State(initialValue: store.settings.jokerlessDoubles)
         _hotWall = State(initialValue: store.settings.hotWall)
+        _sitterOutBets = State(initialValue: store.settings.sitterOutBets)
     }
+
+    /// The full version seats people from the crew; the free version types names on the tiles.
+    private var fromCrew: Bool { access.isFull }
+
+    private var seatCount: Int {
+        fromCrew ? min(GameState.maxPlayers, max(GameState.playerCount, picked.count))
+                 : (fifth ? GameState.maxPlayers : GameState.playerCount)
+    }
+
+    private var hasFifth: Bool { seatCount == GameState.maxPlayers }
+
+    private var canDeal: Bool { !fromCrew || picked.count >= GameState.playerCount }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Take your seats")
-                    .themeText(.title)
-                    .accessibilityAddTraits(.isHeader)
-                    .padding(.top, 36)
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Take your seats")
+                        .themeText(.title)
+                        .minimumScaleFactor(0.6)
+                        .lineLimit(1)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 8)
+                    Button("Cancel", action: cancel).buttonStyle(BrassLinkStyle())
+                }
+                .padding(.top, 28)
 
-                seats.padding(.top, 28)
+                seats.padding(.top, 24)
 
                 RackRail().padding(.top, -4)
 
-                Text("Tap a tile to change a name. East deals first.")
+                Text(helperText)
                     .themeText(.body)
                     .padding(.top, 20)
 
-                Text("House rules")
-                    .themeText(.heading)
-                    .accessibilityAddTraits(.isHeader)
-                    .padding(.top, 40)
+                if fromCrew {
+                    crewPicker.padding(.top, 26)
+                } else {
+                    Button(fifth ? "Just four players" : "Add a fifth player") {
+                        withAnimation(.easeInOut(duration: 0.25)) { fifth.toggle() }
+                    }
+                    .buttonStyle(BrassLinkStyle())
+                }
+
+                rulesLine.padding(.top, 28)
+
+                Button("Deal the first hand", action: deal)
+                    .buttonStyle(LacquerButtonStyle())
+                    .disabled(!canDeal)
+                    .padding(.top, 36)
+                    .padding(.bottom, 24)
+            }
+            .padding(.horizontal, Theme.pagePadding)
+        }
+        .scrollDismissesKeyboardIfAvailable()
+        .tableScreen()
+        .sheet(isPresented: $showingRules) { rulesSheet }
+        .alert("Add to your crew", isPresented: $addingCrewMember) {
+            TextField("Name", text: $newCrewName)
+            Button("Add") {
+                if let member = store.addCrewMember(name: newCrewName), !picked.contains(member),
+                   picked.count < GameState.maxPlayers {
+                    picked.append(member)
+                }
+                newCrewName = ""
+            }
+            Button("Cancel", role: .cancel) { newCrewName = "" }
+        }
+        .onAppear(perform: seatThePlayersAlreadyHere)
+    }
+
+    private var helperText: String {
+        if fromCrew {
+            return "Tap who\u{2019}s here, in seat order from East. A fifth player sits out each hand in turn."
+        }
+        return hasFifth
+            ? "Tap a tile to change a name. East deals first. The fifth player sits out each hand in turn."
+            : "Tap a tile to change a name. East deals first."
+    }
+
+    /// Change players: the people already at the table are seated again.
+    private func seatThePlayersAlreadyHere() {
+        guard fromCrew, picked.isEmpty else { return }
+        let here = store.names.enumerated().compactMap { index, name in
+            name.isEmpty ? nil : Player(id: store.playerIDs.indices.contains(index) ? store.playerIDs[index] : UUID(),
+                                        name: name)
+        }
+        picked = store.crewMembers(for: here)
+    }
+
+    // MARK: Crew
+
+    /// Everyone in the crew, most recent first. Seated people are ivory tiles.
+    private var crewPicker: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Your crew").themeText(.heading)
+            FlowRows(spacing: 4, minHeight: Theme.minTouch + 4) {
+                ForEach(store.crew) { member in crewChip(member) }
+                Button { addingCrewMember = true } label: {
+                    Text("+ New").themeText(.link)
+                        .padding(.horizontal, 12)
+                        .frame(maxWidth: .infinity, minHeight: Theme.minTouch + 4)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(6)
+            .padding(.bottom, 4)
+            .background { GrooveTrack() }
+            .animation(.spring(duration: 0.3, bounce: 0.2), value: picked)
+        }
+    }
+
+    private func crewChip(_ member: CrewMember) -> some View {
+        let seated = picked.contains(member)
+        return Button { toggle(member) } label: {
+            Text(member.name)
+                .themeText(.option, color: seated ? Theme.navy : Theme.text)
+                .padding(.horizontal, 10)
+                .frame(maxWidth: .infinity, minHeight: Theme.minTouch + 4)
+        }
+        .buttonStyle(.plain)
+        .background {
+            if seated { TileSurface(corner: 14, edge: 6, reserveEdge: false) { Color.clear } }
+        }
+        .accessibilityAddTraits(seated ? .isSelected : [])
+        .accessibilityHint(seated ? "Takes them out of the seats" : "Seats them")
+    }
+
+    private func toggle(_ member: CrewMember) {
+        if let at = picked.firstIndex(of: member) {
+            picked.remove(at: at)
+        } else if picked.count < GameState.maxPlayers {
+            picked.append(member)
+        }
+    }
+
+    private func cancel() {
+        if store.canReturnToPreviousLineUp {
+            store.returnToPreviousLineUp()
+        } else {
+            store.cancelEmptySession()
+        }
+    }
+
+    // MARK: Seats
+
+    private var seats: some View {
+        let columns = typeSize.isAccessibilitySize
+            ? [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+            : Array(repeating: GridItem(.flexible(), spacing: hasFifth ? 8 : 12), count: seatCount)
+        return LazyVGrid(columns: columns, spacing: 16) {
+            ForEach(0..<seatCount, id: \.self) { index in
+                seat(index).dealIn(index)
+            }
+        }
+        .padding(.horizontal, 4)
+    }
+
+    private func seat(_ index: Int) -> some View {
+        let wind = Wind(rawValue: index)
+        return TileSurface {
+            VStack(spacing: 8) {
+                Text(wind?.letter ?? "SITS")
+                    .themeText(.tileLetter, color: wind == nil ? Theme.tileSecondary : Theme.tileRed)
+                    .minimumScaleFactor(0.6)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                if let wind {
+                    TileArt(name: wind.artName, ink: Theme.navy)
+                        .frame(maxWidth: 74)
+                } else {
+                    Text("5").themeText(.hero, color: Theme.tileSecondary)
+                        .font(AppFonts.marcellus(46, relativeTo: .largeTitle))
+                        .frame(maxWidth: 74)
+                }
+                Rectangle().fill(Theme.tileRule).frame(height: 1).padding(.top, 4)
+                if fromCrew {
+                    Text(picked.indices.contains(index) ? picked[index].name : "")
+                        .themeText(.name, color: Theme.navy)
+                        .minimumScaleFactor(0.7)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, minHeight: Theme.minTouch)
+                } else {
+                    TextField("Name", text: $names[index])
+                        .themeText(.name, color: Theme.navy)
+                        .multilineTextAlignment(.center)
+                        .textFieldStyle(.plain)
+                        .nameFieldTraits()
+                        .focused($focused, equals: index)
+                        .onSubmit { focused = index < seatCount - 1 ? index + 1 : nil }
+                        .frame(minHeight: Theme.minTouch)
+                        .minimumScaleFactor(0.7)
+                        .accessibilityLabel(wind.map { "\($0.name) seat name" } ?? "Fifth player, sits out first")
+                }
+            }
+            .padding(.horizontal, hasFifth ? 4 : 8)
+            .padding(.top, 8)
+            .padding(.bottom, 4)
+            .frame(minHeight: 180, alignment: .top)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { focused = index }
+    }
+
+    // MARK: House rules
+
+    private var rulesLine: some View {
+        VStack(spacing: 0) {
+            HairLine()
+            HStack(alignment: .center) {
+                Text(rulesSummary).themeText(.label)
+                Spacer(minLength: 8)
+                Button("Change") { showingRules = true }.buttonStyle(BrassLinkStyle())
+            }
+            .padding(.vertical, 6)
+            HairLine()
+        }
+    }
+
+    /// "House rules: $5 pie, betting on"
+    private var rulesSummary: String {
+        var parts = [choice.limit.map { "\(Money.plain($0).replacingOccurrences(of: ".00", with: "")) pie" } ?? "no limit"]
+        if hasFifth { parts.append((sitterOutBets ?? true) ? "betting on" : "betting off") }
+        return "House rules: " + parts.joined(separator: ", ")
+    }
+
+    private var rulesSheet: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("House rules")
+                        .themeText(.heading)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 8)
+                    Button("Done") { showingRules = false }.buttonStyle(BrassLinkStyle())
+                }
+                .padding(.top, 12)
 
                 pieRule.padding(.top, 14)
 
@@ -50,62 +276,19 @@ struct SetupView: View {
                 rule("Hot wall") {
                     Groove(options: [false, true], selection: $hotWall) { $0 ? "Thrower pays all" : "Not playing it" }
                 }
-
-                Button("Deal the first hand", action: deal)
-                    .buttonStyle(LacquerButtonStyle())
-                    .padding(.top, 44)
-                    .padding(.bottom, 24)
+                if hasFifth {
+                    rule("Sitter-out bets") {
+                        Groove(options: [true, false], selection: $sitterOutBets) { $0 ? "Yes" : "No" }
+                    }
+                }
             }
             .padding(.horizontal, Theme.pagePadding)
+            .padding(.bottom, 24)
         }
-        .scrollDismissesKeyboardIfAvailable()
-        .tableScreen()
+        .background { TableBackground() }
+        .presentationDetents([.large])
+        .preferredColorScheme(.dark)
     }
-
-    // MARK: Seats
-
-    private var seats: some View {
-        let columns = typeSize.isAccessibilitySize
-            ? [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
-            : Array(repeating: GridItem(.flexible(), spacing: 12), count: 4)
-        return LazyVGrid(columns: columns, spacing: 16) {
-            ForEach(Wind.allCases, id: \.self) { wind in
-                seat(wind).dealIn(wind.rawValue)
-            }
-        }
-        .padding(.horizontal, 4)
-    }
-
-    private func seat(_ wind: Wind) -> some View {
-        let index = wind.rawValue
-        return TileSurface {
-            VStack(spacing: 8) {
-                Text(wind.letter)
-                    .themeText(.tileLetter, color: Theme.tileRed)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                TileArt(name: wind.artName, ink: Theme.navy)
-                    .frame(maxWidth: 74)
-                Rectangle().fill(Theme.tileRule).frame(height: 1).padding(.top, 4)
-                TextField("Name", text: $names[index])
-                    .themeText(.name, color: Theme.navy)
-                    .multilineTextAlignment(.center)
-                    .textFieldStyle(.plain)
-                    .nameFieldTraits()
-                    .focused($focused, equals: index)
-                    .onSubmit { focused = index < 3 ? index + 1 : nil }
-                    .frame(minHeight: Theme.minTouch)
-                    .accessibilityLabel("\(wind.name) seat name")
-            }
-            .padding(.horizontal, 8)
-            .padding(.top, 8)
-            .padding(.bottom, 4)
-            .frame(minHeight: 180, alignment: .top)
-        }
-        .contentShape(Rectangle())
-        .onTapGesture { focused = index }
-    }
-
-    // MARK: Rules
 
     private func rule<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -155,13 +338,20 @@ struct SetupView: View {
     // MARK: Deal
 
     private func deal() {
-        let cleaned = names.enumerated().map { index, name in
-            let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed.isEmpty ? Wind.allCases[index].name : trimmed
-        }
         let settings = GameSettings(lossLimit: choice.limit,
                                     jokerlessDoubles: jokerlessDoubles ?? true,
-                                    hotWall: hotWall ?? false)
+                                    hotWall: hotWall ?? false,
+                                    sitterOutBets: sitterOutBets ?? true)
+        if fromCrew {
+            let seated = picked.prefix(seatCount)
+            store.startPlaying(names: seated.map(\.name), settings: settings, limitChoice: choice,
+                               players: seated.map(\.player))
+            return
+        }
+        let cleaned = names.prefix(seatCount).enumerated().map { index, name in
+            let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? (Wind(rawValue: index)?.name ?? "Fifth") : trimmed
+        }
         store.startPlaying(names: cleaned, settings: settings, limitChoice: choice)
     }
 }
@@ -178,5 +368,6 @@ private extension View {
 
 #Preview("Setup") {
     NavigationStack { SetupView(store: .sampleFresh) }
+        .environment(Access.sample())
         .phonePreview()
 }

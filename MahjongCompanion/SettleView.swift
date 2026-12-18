@@ -40,7 +40,7 @@ private struct TileBack: View {
 // MARK: - A dot per win
 
 /// A small disc with a ring and a dot, in the way a circle tile is drawn. Alternates navy and green.
-private struct WinDot: View {
+struct WinDot: View {
     let green: Bool
 
     var body: some View {
@@ -56,15 +56,19 @@ private struct WinDot: View {
 
 struct SettleView: View {
     @Environment(GameStore.self) private var store
+    @Environment(Access.self) private var access
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dealsIn) private var dealsIn
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    let onNewNight: () -> Void
+    /// Called after Change players or End session, once the store has moved on.
+    let onLeave: () -> Void
 
     @State private var turned = false
-    @State private var confirmingNewNight = false
+    @State private var confirmingEnd = false
+    @State private var showingResults = false
+    @State private var addingTable = false
 
     var body: some View {
         ScrollView {
@@ -77,7 +81,13 @@ struct SettleView: View {
 
                 hero.padding(.top, 8)
 
+                if let session = store.session, session.tableCount > 1 {
+                    TableTiles(tables: session.tableSummaries).padding(.top, 24)
+                }
+
                 payments.padding(.top, 36)
+
+                tablesRow.padding(.top, 20)
 
                 standings.padding(.top, 28)
 
@@ -85,23 +95,33 @@ struct SettleView: View {
                     .buttonStyle(LacquerButtonStyle())
                     .padding(.top, 44)
 
-                Button("New night, same table") { confirmingNewNight = true }
+                HStack(spacing: 0) {
+                    Button("Change players") {
+                        store.changePlayers()
+                        onLeave()
+                    }
                     .buttonStyle(BrassLinkStyle())
                     .frame(maxWidth: .infinity)
-                    .padding(.top, 8)
-                    .padding(.bottom, 24)
+                    Button("End session") { confirmingEnd = true }
+                        .buttonStyle(BrassLinkStyle())
+                        .frame(maxWidth: .infinity)
+                }
+                .padding(.top, 8)
+                .padding(.bottom, 24)
             }
             .padding(.horizontal, Theme.pagePadding)
         }
         .tableScreen()
-        .confirmationDialog("Start a new night?", isPresented: $confirmingNewNight, titleVisibility: .visible) {
-            Button("New night, same table", role: .destructive) {
-                store.newNight()
-                onNewNight()
+        .sheet(isPresented: $showingResults) { ShowResultsView() }
+        .sheet(isPresented: $addingTable) { AddTableView() }
+        .confirmationDialog("End this session?", isPresented: $confirmingEnd, titleVisibility: .visible) {
+            Button("End session", role: .destructive) {
+                store.endSession()
+                onLeave()
             }
-            Button("Keep tonight", role: .cancel) {}
+            Button("Keep playing", role: .cancel) {}
         } message: {
-            Text("Tonight\u{2019}s hands and money are cleared. The players and house rules stay.")
+            Text("The session is closed and you go back Home. Its hands and payments are kept.")
         }
         .onAppear {
             guard !turned else { return }
@@ -113,17 +133,45 @@ struct SettleView: View {
         }
     }
 
+    // MARK: Tables
+
+    /// "Show results" and "Add a table". Both need the full version on this phone: free phones see
+    /// the lock, and tapping it opens the paywall.
+    private var tablesRow: some View {
+        HStack(spacing: 0) {
+            Button { gate { showingResults = true } } label: { lockedLabel("Show results") }
+                .buttonStyle(BrassLinkStyle())
+                .frame(maxWidth: .infinity)
+            Button { gate { addingTable = true } } label: { lockedLabel("Add a table") }
+                .buttonStyle(BrassLinkStyle())
+                .frame(maxWidth: .infinity)
+        }
+    }
+
+    private func lockedLabel(_ title: String) -> some View {
+        HStack(spacing: 6) {
+            Text(title)
+            if !access.isFull { LockIcon() }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(access.isFull ? "" : "Needs the full version")
+    }
+
+    private func gate(_ action: () -> Void) {
+        if access.isFull { action() } else { access.requestPaywall() }
+    }
+
     // MARK: Hero
 
     @ViewBuilder
     private var hero: some View {
         switch store.nightResult {
         case let .winner(seat, amount):
-            heroRow(title: "\(store.name(seat)) takes the night", amount: amount, seat: seat)
+            heroRow(title: "\(store.totals.players[seat].name) wins the session", amount: amount, seat: seat)
         case let .honoursEven(amount):
-            heroRow(title: "Honours even tonight", amount: amount, seat: nil)
+            heroRow(title: "Honours even", amount: amount, seat: nil)
         case .allSquare:
-            heroRow(title: "All square tonight", amount: nil, seat: nil)
+            heroRow(title: "All square", amount: nil, seat: nil)
         }
     }
 
@@ -150,7 +198,7 @@ struct SettleView: View {
 
     /// The winner's seat-order wind (first seat East, then South, West, North), tilted 5 degrees.
     private func winnerTile(seat: Int) -> some View {
-        let wind = Wind(rawValue: seat) ?? .east
+        let wind = Wind(rawValue: seat % Wind.allCases.count) ?? .east
         let face = TileSurface(corner: 18, edge: 12) {
             VStack(spacing: 4) {
                 Text(wind.letter)
@@ -171,18 +219,19 @@ struct SettleView: View {
     // MARK: Payments
 
     private var payments: some View {
-        VStack(spacing: 0) {
+        let records = store.session.map(store.paymentRecords(for:)) ?? []
+        return VStack(alignment: .leading, spacing: 0) {
             HairLine()
-            ForEach(Array(store.transfers.enumerated()), id: \.offset) { _, transfer in
-                HStack(alignment: .firstTextBaseline) {
-                    Text("\(store.name(transfer.from)) pays \(store.name(transfer.to))")
-                        .themeText(.money)
-                    Spacer(minLength: 8)
-                    Text(Money.plain(transfer.amount)).themeText(.money)
-                }
-                .padding(.vertical, 18)
-                .accessibilityElement(children: .combine)
+            ForEach(records) { record in
+                PaymentLine(text: record.words, amount: record.amount,
+                            ticked: access.isFull ? record.paid : nil,
+                            onToggle: access.isFull ? { store.setPaid(!record.paid, record) } : nil)
                 HairLine()
+            }
+            if access.isFull, !records.isEmpty {
+                Text("Tick each one when it\u{2019}s paid. Anything left goes to Still owed.")
+                    .themeText(.body)
+                    .padding(.top, 14)
             }
         }
     }
@@ -223,13 +272,15 @@ struct SettleView: View {
 }
 
 #Preview("Settle up") {
-    NavigationStack { SettleView(onNewNight: {}) }
+    NavigationStack { SettleView(onLeave: {}) }
         .environment(GameStore.sample)
+        .environment(Access.sample(full: true))
         .phonePreview()
 }
 
 #Preview("All square") {
-    NavigationStack { SettleView(onNewNight: {}) }
+    NavigationStack { SettleView(onLeave: {}) }
         .environment(GameStore.sampleFresh)
+        .environment(Access.sample())
         .phonePreview()
 }
