@@ -236,6 +236,41 @@ struct SetupView: View {
 
     // MARK: House rules
 
+    /// The first `columns` subviews are the columns, each as wide as its content; the rest are
+    /// dividers. Leftover width is shared equally between the gaps, and each divider sits in the
+    /// middle of its gap.
+    private struct RulesColumns: Layout {
+        private func columnCount(_ subviews: Subviews) -> Int { (subviews.count + 1) / 2 }
+
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            let columns = subviews.prefix(columnCount(subviews))
+            let sizes = columns.map { $0.sizeThatFits(.unspecified) }
+            let height = sizes.map(\.height).max() ?? 0
+            return CGSize(width: proposal.width ?? sizes.reduce(0) { $0 + $1.width }, height: height)
+        }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            let count = columnCount(subviews)
+            let ideal = subviews.prefix(count).map { $0.sizeThatFits(.unspecified) }
+            let total = ideal.reduce(0) { $0 + $1.width }
+            // Too tight: shrink every column alike and let the text scale down.
+            let squeeze = total > bounds.width && total > 0 ? bounds.width / total : 1
+            let widths = ideal.map { $0.width * squeeze }
+            let gap = count > 1 ? max(0, bounds.width - widths.reduce(0, +)) / CGFloat(count - 1) : 0
+            var x = bounds.minX
+            for index in 0..<count {
+                subviews[index].place(at: CGPoint(x: x, y: bounds.minY), anchor: .topLeading,
+                                      proposal: ProposedViewSize(width: widths[index], height: ideal[index].height))
+                x += widths[index]
+                if index < count - 1 {
+                    subviews[count + index].place(at: CGPoint(x: x + gap / 2, y: bounds.minY), anchor: .top,
+                                                  proposal: ProposedViewSize(width: 1, height: bounds.height))
+                    x += gap
+                }
+            }
+        }
+    }
+
     private var rulesLine: some View {
         let pie = choice.limit.map { $0 % 100 == 0 ? "$\($0 / 100)" : Money.plain($0) } ?? "None"
         let jokerless = (jokerlessDoubles ?? true) ? "Double" : "No bonus"
@@ -261,7 +296,7 @@ struct SetupView: View {
                 }
                 .padding(.bottom, 12)
                 Rectangle().fill(line).frame(height: 1)
-                HStack(alignment: .top, spacing: 0) {
+                RulesColumns {
                     ForEach(cells.indices, id: \.self) { index in
                         let cell = cells[index]
                         VStack(alignment: .leading, spacing: 4) {
@@ -269,17 +304,21 @@ struct SetupView: View {
                                 .font(AppFonts.jost(12, medium: true, relativeTo: .caption))
                                 .tracking(1.2)
                                 .foregroundStyle(Color(hex: 0xA9C2AE))
-                            Text(cell.value)
-                                .font(AppFonts.marcellus(21, relativeTo: .title3))
-                                .foregroundStyle(Color(hex: cell.muted ? 0xCFE0D1 : 0xF6DCA8))
+                            // Pie only has to be wide enough for "$99".
+                            ZStack(alignment: .leading) {
+                                if index == 0 {
+                                    Text("$99").hidden().accessibilityHidden(true)
+                                }
+                                Text(cell.value)
+                            }
+                            .font(AppFonts.marcellus(21, relativeTo: .title3))
+                            .foregroundStyle(Color(hex: cell.muted ? 0xCFE0D1 : 0xF6DCA8))
                         }
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
-                        .padding(.leading, index == 0 ? 0 : 12)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .overlay(alignment: .leading) {
-                            if index > 0 { Rectangle().fill(line).frame(width: 1) }
-                        }
+                    }
+                    ForEach(0..<(cells.count - 1), id: \.self) { _ in
+                        Rectangle().fill(line).frame(width: 1)
                     }
                 }
                 .padding(.vertical, 14)

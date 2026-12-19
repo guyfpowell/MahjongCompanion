@@ -107,16 +107,6 @@ final class FreeAllowance {
         primary.write(max(value, primary.read()))
         fallback.write(max(value, fallback.read()))
     }
-
-    #if DEBUG
-    /// Debug builds only (Settings > Testing): the one way the count goes down.
-    func debugReset() { debugSet(0) }
-
-    func debugSet(_ value: Int) {
-        primary.write(value)
-        fallback.write(value)
-    }
-    #endif
 }
 
 /// A count that lives only in memory, for previews and tests.

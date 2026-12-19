@@ -246,13 +246,6 @@ final class GameStore {
         save()
     }
 
-    /// Deletes every session and starts again from Home.
-    func resetEverything() {
-        library = Library()
-        load(Self.template(from: library))
-        if let fileURL { try? FileManager.default.removeItem(at: fileURL) }
-    }
-
     private func discardEmptySessions() {
         library.sessions.removeAll { $0.isRunning && $0.handsPlayed == 0 }
         library.currentSessionID = nil

@@ -6,7 +6,7 @@ import UIKit
 nonisolated enum TrialInvite {
     static let title = "Play at more than one table?"
     static let subtitle = "Join the multi-table trial"
-    static let address = "mahjtaly@codexaltd.co.uk"
+    static let address = "mahjtally@codexaltd.co.uk"
     static let subject = "Multi-table trial"
     static let body = "How many tables do you usually play?\n\nHow often?\n\n"
 

@@ -22,6 +22,7 @@ struct RootView: View {
     @Environment(BookInbox.self) private var inbox
     @State private var path: [Route] = []
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(KeepAwake.enabledKey) private var keepScreenOn = true
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -64,13 +65,7 @@ struct RootView: View {
                 case .session(let id):
                     SessionDetailView(sessionID: id)
                 case .settings:
-                    SettingsView(onReset: {
-                        store.resetEverything()
-                        #if DEBUG
-                        access.debugWipe()
-                        #endif
-                        path.removeAll()
-                    })
+                    SettingsView()
                 }
             }
         }
@@ -80,6 +75,7 @@ struct RootView: View {
         .onAppear { updateAwake() }
         .onChange(of: store.screen) { _, _ in updateAwake() }
         .onChange(of: scenePhase) { _, _ in updateAwake() }
+        .onChange(of: keepScreenOn) { _, _ in updateAwake() }
         .sheet(item: Binding(get: { inbox.pending.map(PendingBook.init) }, set: { if $0 == nil { inbox.pending = nil } })) { item in
             ReceiveBookView(book: item.book)
         }
@@ -100,7 +96,7 @@ struct RootView: View {
 
 extension RootView {
     fileprivate func updateAwake() {
-        KeepAwake.update(sessionOpen: store.screen != .home, inBackground: scenePhase == .background)
+        KeepAwake.update(enabled: keepScreenOn, sessionOpen: store.screen != .home, inBackground: scenePhase == .background)
     }
 }
 

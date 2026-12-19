@@ -104,13 +104,6 @@ struct AccessTests {
         #expect(second.freeSessionsUsed == 1)
     }
 
-    #if DEBUG
-    @Test func resetEverythingIsTheOnlyWayBack() {
-        let access = Access.sample(used: 2)
-        access.debugWipe()
-        #expect(access.freeSessionsUsed == 0 && access.canStartSession)
-    }
-    #endif
 }
 
 @MainActor
@@ -248,35 +241,5 @@ struct ThirdHandTests {
         store.setPaid(true, owed[0])
         #expect(store.owedSummary.count == 2)
         #expect(!store.standings(for: .allTime).isEmpty)
-    }
-
-    // MARK: Testing tools (debug builds)
-
-    @Test func pretendPaidSwitchesBetweenFreeAndFull() {
-        defer { DebugTools.pretendPaid = false }
-        let access = Access.sample(full: false, used: 0)
-        #expect(!access.isFull && !access.canUseBook)
-        access.debugSetPretendPaid(true)
-        #expect(access.isFull && access.canUseBook)
-        access.debugSetPretendPaid(false)
-        #expect(!access.isFull && !access.canUseBook)
-    }
-
-    @Test func freeSessionsUsedCanBeSetToZeroOneOrTwo() {
-        let access = Access.sample(full: false, used: 0)
-        for count in [2, 1, 0, 2] {
-            access.debugSetFreeSessionsUsed(count)
-            #expect(access.freeSessionsUsed == count)
-            #expect(access.canStartSession == (count < 2))
-        }
-        access.debugSetFreeSessionsUsed(9)
-        #expect(access.freeSessionsUsed == 2)                       // never more than the allowance
-    }
-
-    @Test func theWipeClearsTheCountPurchaseStateAndPretendPaid() {
-        let access = Access.sample(full: false, used: 2)
-        DebugTools.pretendPaid = true
-        access.debugWipe()
-        #expect(access.freeSessionsUsed == 0 && !access.isFull && DebugTools.pretendPaid == false)
     }
 }

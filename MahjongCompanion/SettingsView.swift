@@ -1,17 +1,12 @@
 import SwiftUI
 
-/// Settings. In debug builds it can also wipe everything.
+/// Settings.
 struct SettingsView: View {
     @Environment(GameStore.self) private var store
     @Environment(Access.self) private var access
     @Environment(\.dismiss) private var dismiss
-    let onReset: () -> Void
     @State private var emailing = false
-
-    #if DEBUG
-    @State private var confirmingReset = false
-    @State private var pretendPaid = DebugTools.pretendPaid
-    #endif
+    @AppStorage(KeepAwake.enabledKey) private var keepScreenOn = true
 
     var body: some View {
         ScrollView {
@@ -27,57 +22,26 @@ struct SettingsView: View {
 
                 extras
 
-                TrialInviteRow { emailing = true }.padding(.top, 28)
+                VStack(spacing: 0) {
+                    HairLine()
+                    LineRow(title: "Keep screen on",
+                            subtitle: "Stops your phone locking between games. Uses more battery.") {
+                        Toggle("Keep screen on", isOn: $keepScreenOn)
+                            .labelsHidden()
+                            .tint(Theme.brassLink)
+                    }
+                    .accessibilityElement(children: .contain)
+                }
+                .padding(.top, 28)
 
-                #if DEBUG
-                testing
-                #endif
+                TrialInviteRow { emailing = true }
             }
             .padding(.horizontal, Theme.pagePadding)
             .padding(.bottom, 24)
         }
         .tableScreen()
         .trialEmail(trigger: $emailing)
-        #if DEBUG
-        .confirmationDialog("Reset everything?", isPresented: $confirmingReset, titleVisibility: .visible) {
-            Button("Reset everything", role: .destructive) { onReset() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This deletes all data and the free session count, then goes Home.")
-        }
-        #endif
     }
-
-    #if DEBUG
-    /// Debug builds only: tools for testing both versions without buying anything.
-    private var testing: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HairLine().padding(.top, 28)
-            Text("Testing").themeText(.heading).padding(.top, 16)
-            Text("Debug builds only.").themeText(.label).padding(.top, 2)
-
-            Toggle(isOn: Binding(get: { pretendPaid },
-                                 set: { pretendPaid = $0; access.debugSetPretendPaid($0) })) {
-                Text("Pretend paid").themeText(.name)
-            }
-            .tint(Theme.brassLink)
-            .frame(minHeight: Theme.minTouch)
-            .padding(.top, 12)
-
-            Text("Free sessions used").themeText(.label).padding(.top, 14)
-            Groove(options: [0, 1, 2],
-                   selection: Binding(get: { access.freeSessionsUsed },
-                                      set: { access.debugSetFreeSessionsUsed($0 ?? 0) })) { "\($0)" }
-                .padding(.top, 8)
-
-            Button("Reset everything") { confirmingReset = true }
-                .buttonStyle(BrassLinkStyle())
-                .padding(.top, 20)
-            Text("Deletes every session, your group, the free session count and the purchase state, then goes Home.")
-                .themeText(.body)
-        }
-    }
-    #endif
 
     /// The full version: owned, or how to get or restore it.
     @ViewBuilder private var extras: some View {
@@ -118,7 +82,7 @@ struct SettingsView: View {
 }
 
 #Preview("Settings") {
-    NavigationStack { SettingsView(onReset: {}) }
+    NavigationStack { SettingsView() }
         .environment(GameStore.sampleFresh)
         .environment(Access.sample())
         .phonePreview()

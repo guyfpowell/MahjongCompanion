@@ -78,6 +78,7 @@ struct TableView: View {
 
     @State private var choosing: SitterSheet?
     @State private var confirmingEnd = false
+    @AppStorage(KeepAwake.enabledKey) private var keepScreenOn = true
 
     /// The two sheets the sitter-out's tile opens.
     enum SitterSheet: String, Identifiable {
@@ -183,17 +184,6 @@ struct TableView: View {
                     .themeText(.label, color: Theme.brassLink)
             }
             Spacer(minLength: 8)
-            #if DEBUG
-            // Debug builds only: Settings (and its Testing tools) from mid-session.
-            NavigationLink(value: Route.settings) {
-                Image(systemName: "gearshape")
-                    .font(.system(size: 22))
-                    .foregroundStyle(Theme.brassLink)
-                    .frame(width: 44, height: 44)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Settings")
-            #endif
             NavigationLink(value: Route.settle) { Text("Settle up") }
                 .buttonStyle(BrassLinkStyle())
         }
@@ -346,6 +336,16 @@ struct TableView: View {
                 NavigationLink(value: Route.hands) { Text("See all games") }
                     .buttonStyle(BrassLinkStyle())
             }
+            // The same saved setting as Settings > Keep screen on.
+            HStack(spacing: 8) {
+                Text("Keep screen on").themeText(.link)
+                Toggle("Keep screen on", isOn: $keepScreenOn)
+                    .labelsHidden()
+                    .scaleEffect(0.8)
+                    .frame(width: 51 * 0.8, height: 31 * 0.8)
+            }
+            .frame(minHeight: Theme.minTouch)
+            .accessibilityElement(children: .combine)
         }
     }
 }
