@@ -47,7 +47,7 @@ struct BookTests {
         #expect(try Book.read(data) == book)
         #expect(data.count < 6_000)                                   // small enough to text
         #expect(book.sessions.count == 1 && book.crew.count == 4 && book.paidPayments.count == 1)
-        #expect(book.sender == "Priya" && book.fileName.hasSuffix(".mahjongbook"))
+        #expect(book.sender == "Priya" && book.fileName.hasSuffix(".mahjtally"))
     }
 
     @Test func nonsenseIsNotABook() {

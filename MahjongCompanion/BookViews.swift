@@ -13,7 +13,7 @@ final class BookInbox {
     static func canOpen(access: Access) -> Bool { access.canUseBook }
 
     func open(_ url: URL, access: Access) {
-        guard url.pathExtension.lowercased() == Book.fileExtension else { return }
+        guard Book.isBookFile(url) else { return }
         guard Self.canOpen(access: access) else {
             access.requestPaywall()
             return
@@ -23,7 +23,7 @@ final class BookInbox {
         do {
             pending = try Book.read(try Data(contentsOf: url))
         } catch BookError.newerFormat {
-            problem = "These scores were made by a newer version of MahjTally. Update the app to open them."
+            problem = "This was sent from a newer version of MahjTally. Update the app to add these scores."
         } catch {
             problem = "That file isn\u{2019}t a MahjTally scores file."
         }

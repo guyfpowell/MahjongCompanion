@@ -19,6 +19,18 @@ nonisolated struct Book: Codable, Equatable, Sendable {
     var houseRules: GameSettings?
     var houseRulesChangedAt: Date?
 
+    init(format: Int, sentAt: Date, sender: String?, sessions: [Session], crew: [CrewMember],
+         paidPayments: [String], houseRules: GameSettings?, houseRulesChangedAt: Date?) {
+        self.format = format
+        self.sentAt = sentAt
+        self.sender = sender
+        self.sessions = sessions
+        self.crew = crew
+        self.paidPayments = paidPayments
+        self.houseRules = houseRules
+        self.houseRulesChangedAt = houseRulesChangedAt
+    }
+
     /// Wraps up `library`. Sessions still running stay behind.
     init(from library: Library, at date: Date) {
         format = Self.currentFormat
@@ -39,23 +51,36 @@ nonisolated enum BookError: Error, Equatable, Sendable {
 }
 
 nonisolated extension Book {
-    /// The file's own type.
-    static let fileExtension = "mahjongbook"
+    /// The file's own type: `.mahjtally`, UTF-8 JSON, `application/json`. See `BookFile`.
+    static let fileExtension = "mahjtally"
+    /// The extension of the first, TestFlight-only format. Still opened.
+    static let legacyFileExtension = "mahjongbook"
 
-    /// Compressed JSON.
-    func fileData() throws -> Data {
-        let json = try Library.makeEncoder().encode(self)
-        return try (json as NSData).compressed(using: .zlib) as Data
+    /// Whether a file name is one of ours.
+    static func isBookFile(_ url: URL) -> Bool {
+        [fileExtension, legacyFileExtension].contains(url.pathExtension.lowercased())
     }
 
+    /// The platform-neutral JSON file (docs/pass-on-the-scores-format.md).
+    func fileData() throws -> Data { try BookFile.encode(self) }
+
+    /// Reads the current JSON format, or the first format (zlib-compressed JSON in the app's own
+    /// layout) that TestFlight testers may still have.
     static func read(_ data: Data) throws -> Book {
+        if let first = data.first(where: { !" \n\r\t".utf8.contains($0) }), first == UInt8(ascii: "{") {
+            return try BookFile.decode(data)
+        }
+        return try readFirstFormat(data)
+    }
+
+    private static func readFirstFormat(_ data: Data) throws -> Book {
         guard let json = try? (data as NSData).decompressed(using: .zlib) as Data,
               let book = try? Library.makeDecoder().decode(Book.self, from: json) else { throw BookError.notABook }
         guard book.format <= currentFormat else { throw BookError.newerFormat }
         return book
     }
 
-    /// "Mahjong book 18 Dec.mahjongbook"
+    /// "Mahjong scores 18 Dec.mahjtally"
     var fileName: String {
         "Mahjong scores \(sentAt.formatted(.dateTime.day().month(.abbreviated))).\(Self.fileExtension)"
     }
