@@ -561,7 +561,7 @@ final class GameStore {
             return Ruling(headline: "\(name(seat)) is dead", amount: nil,
                           note: "\(name(seat)) still pays if someone wins. \(ending)")
         case .abandoned:
-            return Ruling(headline: "Hand abandoned", amount: nil, note: "Nobody pays. \(ending)")
+            return Ruling(headline: "Game abandoned", amount: nil, note: "Nobody pays. \(ending)")
         default:
             let made = payments(for: event)
             guard let first = made.first else {
@@ -592,7 +592,7 @@ final class GameStore {
         case let .win(winner, source, value, jokers, hotWall):
             var parts = ["\(value) hand"]
             switch source {
-            case .selfPick: parts.append("picked it")
+            case .selfPick: parts.append("self-picked")
             case .discard(let thrower):
                 parts.append("\(name(thrower)) threw it")
                 if hotWall, settings.hotWall { parts.append("hot wall") }
@@ -600,9 +600,9 @@ final class GameStore {
             if let phrase = jokersPhrase(jokers) { parts.append(phrase) }
             return ("\(name(winner)) won", parts.joined(separator: ", "))
         case .wallGame:
-            return ("Nobody won", "No one pays")
+            return ("Wall game", "No one pays")
         case .abandoned(let caller):
-            return ("Hand abandoned", "\(name(caller)) called mahjong by mistake, no one pays")
+            return ("Game abandoned", "\(name(caller)) called mahjong by mistake, no one pays")
         case let .wrongTileNamed(by, winner, _):
             return ("\(name(by)) named the wrong tile", "\(name(winner)) called mahjong on it")
         case let .falseMahjong(by, survivor, _):

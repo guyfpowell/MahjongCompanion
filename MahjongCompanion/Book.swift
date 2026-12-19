@@ -57,7 +57,7 @@ nonisolated extension Book {
 
     /// "Mahjong book 18 Dec.mahjongbook"
     var fileName: String {
-        "Mahjong book \(sentAt.formatted(.dateTime.day().month(.abbreviated))).\(Self.fileExtension)"
+        "Mahjong scores \(sentAt.formatted(.dateTime.day().month(.abbreviated))).\(Self.fileExtension)"
     }
 }
 

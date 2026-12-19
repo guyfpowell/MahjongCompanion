@@ -7,6 +7,9 @@ struct HomeView: View {
     @Environment(Access.self) private var access
     let onStart: () -> Void
     @State private var sendingBook = false
+    /// Once the trial card has been closed or tapped it stays hidden for good.
+    @AppStorage(TrialInvite.hiddenKey) private var inviteHidden = false
+    @State private var emailing = false
     /// When the greeting was last worked out; refreshed when the app returns to the foreground.
     @State private var greetingTime: Date?
     @Environment(\.scenePhase) private var scenePhase
@@ -15,10 +18,10 @@ struct HomeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 header
-                fan.padding(.top, 20)
+                fan.padding(.top, compact ? 8 : 20)
                 Button("Start a session", action: onStart)
                     .buttonStyle(LacquerButtonStyle())
-                    .padding(.top, 28)
+                    .padding(.top, compact ? 20 : 28)
                 rows
             }
             .padding(.horizontal, Theme.pagePadding)
@@ -26,7 +29,11 @@ struct HomeView: View {
         }
         .tableScreen()
         .sheet(isPresented: $sendingBook) { SendBookView() }
+        .trialEmail(trigger: $emailing)
     }
+
+    /// The trial card is showing, so the tiles and rows are a little smaller to make room.
+    private var compact: Bool { !inviteHidden }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -57,7 +64,8 @@ struct HomeView: View {
     // MARK: Three tiles
 
     private var fan: some View {
-        ZStack {
+        let scale: CGFloat = compact ? 0.82 : 1
+        return ZStack {
             face { TileArt(name: "one-dot", original: true).padding(14) }
                 .rotationEffect(.degrees(-8))
                 .offset(x: -86, y: 26)
@@ -74,8 +82,9 @@ struct HomeView: View {
                 .rotationEffect(.degrees(8))
                 .offset(x: 86, y: 26)
         }
+        .scaleEffect(scale)
         .frame(maxWidth: .infinity)
-        .frame(height: 210)
+        .frame(height: 210 * scale)
         .accessibilityHidden(true)
     }
 
@@ -90,36 +99,22 @@ struct HomeView: View {
 
     @ViewBuilder
     private var rows: some View {
-        if access.isFull {
-            fullRows
-        } else {
+        if !access.isFull {
             Text(access.freeSessionsLeft > 0 ? access.allowanceText : "No free sessions left")
                 .themeText(.label, color: Theme.heroAmount)
                 .frame(maxWidth: .infinity)
-                .padding(.top, 18)
-            VStack(spacing: 0) {
-                HairLine()
-                lockedRow("Still owed", "Track who has paid")
-                lockedRow("Standings", "Who\u{2019}s up this year")
-                lockedRow("History", "Every session kept")
-            }
-            .padding(.top, 28)
+                .padding(.top, compact ? 12 : 18)
+        }
+        fullRows.padding(.top, access.isFull ? 0 : 10)
+        if compact {
+            TrialInviteCard(onOpen: { inviteHidden = true; emailing = true },
+                            onClose: { inviteHidden = true })
+        }
+        if !access.isFull {
             Button("See the full version") { access.requestPaywall() }
                 .buttonStyle(BrassLinkStyle())
                 .frame(maxWidth: .infinity)
-                .padding(.top, 36)
-        }
-    }
-
-    /// A row the free version can see but not open: it opens the paywall.
-    private func lockedRow(_ title: String, _ subtitle: String) -> some View {
-        VStack(spacing: 0) {
-            Button { access.requestPaywall() } label: {
-                LineRow(title: title, subtitle: subtitle) { LockIcon() }
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint("Opens the full version")
-            HairLine()
+                .padding(.top, compact ? 12 : 28)
         }
     }
 
@@ -145,23 +140,25 @@ struct HomeView: View {
             fullRow("History", subtitle: ended == 0 ? "Every session kept"
                                                     : "\(ended) session\(ended == 1 ? "" : "s") kept",
                     route: .history) { EmptyView() }
-            fullRow("Crew", subtitle: crewSubtitle, route: .crew) { EmptyView() }
+            fullRow("Your group", subtitle: crewSubtitle, route: .crew) { EmptyView() }
             VStack(spacing: 0) {
-                Button { sendingBook = true } label: {
-                    LineRow(title: "Send the book", subtitle: "For whoever tracks next time") { EmptyView() }
+                Button { if access.canUseBook { sendingBook = true } else { access.requestPaywall() } } label: {
+                    LineRow(title: "Pass on the scores", subtitle: "For whoever tracks next time", compact: compact) {
+                        if !access.canUseBook { LockIcon() }
+                    }
                 }
                 .buttonStyle(.plain)
                 HairLine()
             }
         }
-        .padding(.top, 28)
+        .padding(.top, compact ? 24 : 28)
     }
 
     private func fullRow<T: View>(_ title: String, subtitle: String, route: Route,
                                   @ViewBuilder trailing: () -> T) -> some View {
         VStack(spacing: 0) {
             NavigationLink(value: route) {
-                LineRow(title: title, subtitle: subtitle, trailing: trailing)
+                LineRow(title: title, subtitle: subtitle, compact: compact, trailing: trailing)
             }
             .buttonStyle(.plain)
             HairLine()

@@ -15,11 +15,7 @@ struct StandingsView: View {
         let rows = store.standings(for: range)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    Spacer()
-                    Button("Done") { dismiss() }.buttonStyle(BrassLinkStyle())
-                }
-                .padding(.top, 4)
+                BackHomeButton().padding(.top, 4)
 
                 hero(rows).padding(.top, 8)
 

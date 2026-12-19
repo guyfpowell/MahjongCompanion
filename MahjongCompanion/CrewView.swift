@@ -16,15 +16,15 @@ struct CrewView: View {
         let archived = store.archivedCrew
         let activity = store.crewActivity
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Crew")
-                    .themeText(.title)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 8)
-                Button("Done") { dismiss() }.buttonStyle(BrassLinkStyle())
-            }
-            .padding(.horizontal, Theme.pagePadding)
-            .padding(.top, 28)
+            BackHomeButton()
+                .padding(.horizontal, Theme.pagePadding)
+                .padding(.top, 4)
+            Text("Your group")
+                .themeText(.title)
+                .accessibilityAddTraits(.isHeader)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Theme.pagePadding)
+                .padding(.top, 8)
 
             Text(crew.isEmpty ? "No one yet. Add the people you play with."
                               : "\(crew.count) player\(crew.count == 1 ? "" : "s") \u{00B7} swipe left to archive")

@@ -67,8 +67,6 @@ struct SettleView: View {
 
     @State private var turned = false
     @State private var confirmingEnd = false
-    @State private var showingResults = false
-    @State private var addingTable = false
 
     var body: some View {
         ScrollView {
@@ -81,13 +79,7 @@ struct SettleView: View {
 
                 hero.padding(.top, 8)
 
-                if let session = store.session, session.tableCount > 1 {
-                    TableTiles(tables: session.tableSummaries).padding(.top, 24)
-                }
-
                 payments.padding(.top, 36)
-
-                tablesRow.padding(.top, 20)
 
                 standings.padding(.top, 28)
 
@@ -112,8 +104,6 @@ struct SettleView: View {
             .padding(.horizontal, Theme.pagePadding)
         }
         .tableScreen()
-        .sheet(isPresented: $showingResults) { ShowResultsView() }
-        .sheet(isPresented: $addingTable) { AddTableView() }
         .confirmationDialog("End this session?", isPresented: $confirmingEnd, titleVisibility: .visible) {
             Button("End session", role: .destructive) {
                 store.endSession()
@@ -121,7 +111,7 @@ struct SettleView: View {
             }
             Button("Keep playing", role: .cancel) {}
         } message: {
-            Text("The session is closed and you go back Home. Its hands and payments are kept.")
+            Text("The session is closed and you go back Home. Its games and payments are kept.")
         }
         .onAppear {
             guard !turned else { return }
@@ -131,34 +121,6 @@ struct SettleView: View {
                 withAnimation(.easeInOut(duration: 0.55).delay(0.2)) { turned = true }
             }
         }
-    }
-
-    // MARK: Tables
-
-    /// "Show results" and "Add a table". Both need the full version on this phone: free phones see
-    /// the lock, and tapping it opens the paywall.
-    private var tablesRow: some View {
-        HStack(spacing: 0) {
-            Button { gate { showingResults = true } } label: { lockedLabel("Show results") }
-                .buttonStyle(BrassLinkStyle())
-                .frame(maxWidth: .infinity)
-            Button { gate { addingTable = true } } label: { lockedLabel("Add a table") }
-                .buttonStyle(BrassLinkStyle())
-                .frame(maxWidth: .infinity)
-        }
-    }
-
-    private func lockedLabel(_ title: String) -> some View {
-        HStack(spacing: 6) {
-            Text(title)
-            if !access.isFull { LockIcon() }
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityHint(access.isFull ? "" : "Needs the full version")
-    }
-
-    private func gate(_ action: () -> Void) {
-        if access.isFull { action() } else { access.requestPaywall() }
     }
 
     // MARK: Hero
@@ -224,11 +186,11 @@ struct SettleView: View {
             HairLine()
             ForEach(records) { record in
                 PaymentLine(text: record.words, amount: record.amount,
-                            ticked: access.isFull ? record.paid : nil,
-                            onToggle: access.isFull ? { store.setPaid(!record.paid, record) } : nil)
+                            ticked: record.paid,
+                            onToggle: { store.setPaid(!record.paid, record) })
                 HairLine()
             }
-            if access.isFull, !records.isEmpty {
+            if !records.isEmpty {
                 Text("Tick each one when it\u{2019}s paid. Anything left goes to Still owed.")
                     .themeText(.body)
                     .padding(.top, 14)

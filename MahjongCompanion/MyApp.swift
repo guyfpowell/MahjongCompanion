@@ -12,6 +12,10 @@ import SwiftUI
     init() {
         // Register the bundled fonts and shout in debug builds if any fails to load.
         AppFonts.confirmLoaded()
+        #if DEBUG
+        // The "Fresh start" scheme: every run starts like a new install.
+        if DebugTools.freshStartRequested { DebugTools.wipeOnLaunch() }
+        #endif
         let store = GameStore()
         let access = Access()
         // A session counts against the free allowance once its third hand is recorded.

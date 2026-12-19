@@ -120,7 +120,7 @@ struct DisplayTests {
         #expect(GameStore.sample.lastResult == "Priya won, $2.80")
         #expect(GameStore.sampleFresh.lastResult == nil)
         let store = GameStore(game: Game(playerNames: GameStore.sampleNames, events: [.wallGame]), inProgress: true)
-        #expect(store.lastResult == "Nobody won")
+        #expect(store.lastResult == "Wall game")
     }
 
     @Test func nightResultCases() {
@@ -163,7 +163,7 @@ struct DisplayTests {
         #expect(store.ruling(for: .wrongChallenge(by: 0, to: 1))
                 == Ruling(headline: "Linda pays Priya", amount: 50, note: "Play carries on."))
         #expect(store.ruling(for: .abandoned(caller: 1))
-                == Ruling(headline: "Hand abandoned", amount: nil, note: "Nobody pays. Then deal again."))
+                == Ruling(headline: "Game abandoned", amount: nil, note: "Nobody pays. Then deal again."))
     }
 
     @Test func rulingSaysWhenThePieRunsOut() {

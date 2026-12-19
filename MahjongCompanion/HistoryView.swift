@@ -38,14 +38,11 @@ struct HistoryView: View {
         let sessions = self.sessions
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("History")
-                        .themeText(.title)
-                        .accessibilityAddTraits(.isHeader)
-                    Spacer(minLength: 8)
-                    Button("Done") { dismiss() }.buttonStyle(BrassLinkStyle())
-                }
-                .padding(.top, 28)
+                BackHomeButton().padding(.top, 4)
+                Text("History")
+                    .themeText(.title)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.top, 8)
 
                 Text("\(sessions.count) session\(sessions.count == 1 ? "" : "s") \(allTime ? "in all" : "this year")")
                     .themeText(.label)
@@ -105,9 +102,8 @@ struct HistoryView: View {
 
     private func detail(_ session: Session) -> String {
         let players = session.totals.players.count
-        let hands = session.allHands
-        let first = session.tableCount > 1 ? "\(session.tableCount) tables" : "\(players) players"
-        return "\(first) \u{00B7} \(hands) hand\(hands == 1 ? "" : "s")"
+        let hands = session.handsPlayed
+        return "\(players) players \u{00B7} \(hands) game\(hands == 1 ? "" : "s")"
     }
 }
 
@@ -207,21 +203,13 @@ struct SessionDetailView: View {
         ForEach(Array(session.lineUps.enumerated()), id: \.element.id) { index, lineUp in
             lineUpSection(lineUp, number: index + 1, of: session.lineUps.count)
         }
-
-        ForEach(session.addedTables ?? []) { table in
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Another table").themeText(.heading).padding(.top, 30)
-                Text("\(table.players.map(\.name).joined(separator: ", ")) \u{00B7} \(table.handCount) hands")
-                    .themeText(.label)
-            }
-        }
     }
 
     private func lineUpSection(_ lineUp: LineUp, number: Int, of count: Int) -> some View {
         let view = GameStore(game: lineUp.game, inProgress: false)
         let rows = view.handRows
         return VStack(alignment: .leading, spacing: 0) {
-            Text(count > 1 ? "Line-up \(number)" : "Hands").themeText(.heading).padding(.top, 30)
+            Text(count > 1 ? "Line-up \(number)" : "Games").themeText(.heading).padding(.top, 30)
             Text(lineUp.players.map(\.name).joined(separator: ", ")).themeText(.label).padding(.top, 2)
             HairLine().padding(.top, 12)
             ForEach(rows) { row in

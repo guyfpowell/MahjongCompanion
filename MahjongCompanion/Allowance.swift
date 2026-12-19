@@ -109,10 +109,12 @@ final class FreeAllowance {
     }
 
     #if DEBUG
-    /// Debug builds only (Settings, Reset everything): the one way the count goes down.
-    func debugReset() {
-        primary.write(0)
-        fallback.write(0)
+    /// Debug builds only (Settings > Testing): the one way the count goes down.
+    func debugReset() { debugSet(0) }
+
+    func debugSet(_ value: Int) {
+        primary.write(value)
+        fallback.write(value)
     }
     #endif
 }

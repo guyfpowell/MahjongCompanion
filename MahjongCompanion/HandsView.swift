@@ -9,7 +9,7 @@ struct HandsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("Tonight\u{2019}s hands")
+                    Text("Tonight\u{2019}s games")
                         .themeText(.longTitle)
                         .accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 8)
@@ -24,7 +24,7 @@ struct HandsView: View {
 
                 let rows = store.handRows
                 if rows.isEmpty {
-                    Text("No hands yet.").themeText(.label).padding(.top, 12)
+                    Text("No games yet.").themeText(.label).padding(.top, 12)
                 }
                 ForEach(rows) { row in
                     ledgerRow(row)
@@ -77,7 +77,7 @@ struct LedgerRowView: View {
     }
 }
 
-#Preview("Tonight's hands") {
+#Preview("Tonight's games") {
     NavigationStack { HandsView() }
         .environment(GameStore.sample)
         .phonePreview()

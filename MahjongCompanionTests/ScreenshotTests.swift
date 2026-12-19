@@ -38,46 +38,19 @@ struct ScreenshotTests {
         let full = Access.sample(full: true)
         let free = Access.sample()
         let sample = GameStore.sample
-        shoot("01-home-free", NavigationStack { HomeView(onStart: {}) }.environment(GameStore.sampleFresh).environment(free))
+        shoot("01-home-free", NavigationStack { HomeView(onStart: {}) }.environment(GameStore.sampleOwing).environment(Access.sample(full: false, used: 2)))
         shoot("02-home-full", NavigationStack { HomeView(onStart: {}) }.environment(GameStore.sampleOwing).environment(full))
-        shoot("03-setup", NavigationStack { SetupView(store: .sampleFresh) }.environment(free))
+        shoot("03-setup", NavigationStack { SetupView(store: .sampleFive) }.environment(Access.sample(full: true)).environment(GameStore.sampleFive))
         shoot("04-table-five", NavigationStack { TableView() }.environment(GameStore.sampleFive).environment(free))
         shoot("05-bet", BetSheet().environment(GameStore.sampleFive))
         shoot("06-settle", NavigationStack { SettleView(onLeave: {}) }.environment(sample).environment(full))
         shoot("09-owed", NavigationStack { StillOwedView() }.environment(GameStore.sampleOwing))
         shoot("10-history", NavigationStack { HistoryView() }.environment(GameStore.sampleHistory))
-        shoot("13-show-results", ShowResultsView().environment(sample))
-
-        let three = GameStore.sample
-        for (i, names) in [["Ruth", "Carol", "Miriam", "Sandy"], ["Dot", "Bev P", "Ann", "Lou"]].enumerated() {
-            let players = names.map { Player(name: $0) }
-            var p = TablePayload(v: 1, s: UUID(), t: UUID(), e: 1_800_000_000,
-                                 p: players.indices.map { .init(i: players[$0].id, n: players[$0].name, b: [300, -100, -100, -100][$0], w: 0) },
-                                 h: 9 + i * 2, f: true, c: "")
-            p.c = TableShare.checksum(of: p)
-            three.addTable(p, choices: [:])
-        }
-        shoot("14-add-table", AddTableView().environment(three))
-        var m = TablePayload(v: 1, s: UUID(), t: UUID(), e: 1_800_000_000,
-                             p: [.init(i: UUID(), n: "Bev P", b: 100, w: 0)], h: 9, f: true, c: "")
-        m.c = TableShare.checksum(of: m)
-        shoot("15-match", MatchPlayersView(payload: m, onFinish: { _ in }, onSkip: {}).environment(sample))
         let four = GameStore.sampleOwing
         four.library.ownerName = "Priya"
         shoot("17-send-book", SendBookView().environment(four))
         let book = four.makeBook()
         shoot("18-receive-book", ReceiveBookView(book: book).environment(GameStore.sampleFresh))
         shoot("08-paywall", PaywallView().environment(free))
-        let table4 = GameStore.sample
-        for i in 0..<3 {
-            let players = ["Ruth", "Carol", "Miriam", "Sandy"].map { Player(name: $0 + "\(i)") }
-            var p = TablePayload(v: 1, s: UUID(), t: UUID(), e: 1_800_000_000,
-                                 p: players.indices.map { .init(i: players[$0].id, n: players[$0].name, b: [300, -100, -100, -100][$0], w: 0) },
-                                 h: 9 + i, f: true, c: "")
-            p.c = TableShare.checksum(of: p)
-            table4.addTable(p, choices: [:])
-        }
-        shoot("16-settle-four", NavigationStack { SettleView(onLeave: {}) }.environment(table4).environment(full))
-        shoot("16-settle-tables", NavigationStack { SettleView(onLeave: {}) }.environment(three).environment(full))
     }
 }

@@ -30,7 +30,7 @@ final class Access {
          isFull: Bool? = nil) {
         self.allowance = allowance
         self.purchases = purchases
-        self.isFull = isFull ?? purchases?.cachedEntitlement ?? false
+        self.isFull = Self.effective(isFull ?? purchases?.cachedEntitlement ?? false)
         self.freeSessionsUsed = allowance.used
         purchases?.onChange = { [weak self] owned in self?.entitlementChanged(owned) }
     }
@@ -42,16 +42,13 @@ final class Access {
     /// A session can start if the full version is owned or a free one is left.
     var canStartSession: Bool { isFull || freeSessionsLeft > 0 }
 
+    // Free phones get everything except two things: more than two sessions (above),
+    // and sending or receiving the book.
+    var canUseBook: Bool { isFull }
+
     /// "1 of 2 free sessions left"
     var allowanceText: String {
         "\(freeSessionsLeft) of \(Self.freeSessions) free session\(Self.freeSessions == 1 ? "" : "s") left"
-    }
-
-    /// "This was your second free session."
-    var usedText: String {
-        let ordinal = ["first", "second"]
-        let n = min(max(freeSessionsUsed, 1), Self.freeSessions)
-        return "This was your \(ordinal[n - 1]) free session."
     }
 
     // MARK: Free sessions
@@ -100,8 +97,17 @@ final class Access {
         if !isFull { problem = "No purchase to restore for this Apple ID." }
     }
 
+    /// What the purchase says. Debug builds can pretend the full version is owned (Settings > Testing).
+    private static func effective(_ owned: Bool) -> Bool {
+        #if DEBUG
+        return owned || DebugTools.pretendPaid
+        #else
+        return owned
+        #endif
+    }
+
     fileprivate func entitlementChanged(_ owned: Bool) {
-        isFull = owned
+        isFull = Self.effective(owned)
         if owned { paywallShowing = false }
     }
 
@@ -109,9 +115,25 @@ final class Access {
     func setEntitled(_ owned: Bool) { entitlementChanged(owned) }
 
     #if DEBUG
-    /// Debug builds only: forgets the free session count.
-    func debugResetAllowance() {
+    /// Debug builds only: forgets the free session count, the purchase state and "Pretend paid".
+    func debugWipe() {
         allowance.debugReset()
+        freeSessionsUsed = allowance.used
+        DebugTools.wipePurchaseState()
+        isFull = false
+        paywallShowing = false
+    }
+
+    /// Settings > Testing: act as if the full version is (or isn't) owned. Turning it off goes back
+    /// to what the App Store last said.
+    func debugSetPretendPaid(_ on: Bool) {
+        DebugTools.pretendPaid = on
+        isFull = Self.effective(purchases?.cachedEntitlement ?? false)
+    }
+
+    /// Settings > Testing: 0, 1 or 2 free sessions used.
+    func debugSetFreeSessionsUsed(_ count: Int) {
+        allowance.debugSet(min(max(count, 0), Self.freeSessions))
         freeSessionsUsed = allowance.used
     }
     #endif
@@ -129,7 +151,7 @@ final class Purchases {
     /// `<bundle id>.full`. The price is set in App Store Connect, not here.
     static var productID: String { (Bundle.main.bundleIdentifier ?? "com.mahjtally.app") + ".full" }
 
-    private static let cacheKey = "fullVersionOwned"
+    static let cacheKey = "fullVersionOwned"
 
     var onChange: ((Bool) -> Void)?
     private var updates: Task<Void, Never>?

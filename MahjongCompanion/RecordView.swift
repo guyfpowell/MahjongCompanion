@@ -92,7 +92,10 @@ struct RecordView: View {
             .padding(.horizontal, Theme.pagePadding)
             .padding(.bottom, 24)
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { rack }
+        // The rack stays hidden until the source, value and jokers are all chosen.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if event != nil { rack }
+        }
         .tableScreen()
     }
 
@@ -111,7 +114,7 @@ struct RecordView: View {
     private func sourceTitle(_ source: WinSource) -> String {
         switch source {
         case .discard(let thrower): "\(store.name(thrower)) threw"
-        case .selfPick: "Picked it, or swapped for a joker"
+        case .selfPick: "Self-picked"
         }
     }
 

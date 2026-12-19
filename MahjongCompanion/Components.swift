@@ -20,6 +20,8 @@ struct LockIcon: View {
 struct LineRow<Trailing: View>: View {
     let title: String
     var subtitle: String?
+    /// Home squeezes its rows a little while the trial card is showing.
+    var compact = false
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
@@ -36,8 +38,8 @@ struct LineRow<Trailing: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             trailing
         }
-        .padding(.vertical, 16)
-        .frame(minHeight: 84)
+        .padding(.vertical, compact ? 10 : 16)
+        .frame(minHeight: compact ? 66 : 84)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }

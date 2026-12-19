@@ -14,16 +14,13 @@ struct StillOwedView: View {
         let unpaid = groups.flatMap(\.payments).filter { !$0.paid }
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Still owed")
-                        .themeText(.title)
-                        .minimumScaleFactor(0.6)
-                        .lineLimit(1)
-                        .accessibilityAddTraits(.isHeader)
-                    Spacer(minLength: 8)
-                    Button("Done") { dismiss() }.buttonStyle(BrassLinkStyle())
-                }
-                .padding(.top, 28)
+                BackHomeButton().padding(.top, 4)
+                Text("Still owed")
+                    .themeText(.title)
+                    .minimumScaleFactor(0.6)
+                    .lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.top, 8)
 
                 Text(unpaid.isEmpty
                      ? "Nothing owed. Everyone is square."

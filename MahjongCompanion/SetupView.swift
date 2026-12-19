@@ -31,8 +31,8 @@ struct SetupView: View {
         _sitterOutBets = State(initialValue: store.settings.sitterOutBets)
     }
 
-    /// The full version seats people from the crew; the free version types names on the tiles.
-    private var fromCrew: Bool { access.isFull }
+    /// Everyone seats people from the crew. (The typed-names path below is no longer reached.)
+    private var fromCrew: Bool { true }
 
     private var seatCount: Int {
         fromCrew ? min(GameState.maxPlayers, max(GameState.playerCount, picked.count))
@@ -76,7 +76,7 @@ struct SetupView: View {
 
                 rulesLine.padding(.top, 28)
 
-                Button("Deal the first hand", action: deal)
+                Button("Deal the first game", action: deal)
                     .buttonStyle(LacquerButtonStyle())
                     .disabled(!canDeal)
                     .padding(.top, 36)
@@ -87,7 +87,7 @@ struct SetupView: View {
         .scrollDismissesKeyboardIfAvailable()
         .tableScreen()
         .sheet(isPresented: $showingRules) { rulesSheet }
-        .alert("Add to your crew", isPresented: $addingCrewMember) {
+        .alert("Add to your group", isPresented: $addingCrewMember) {
             TextField("Name", text: $newCrewName)
             Button("Add") {
                 if let member = store.addCrewMember(name: newCrewName), !picked.contains(member),
@@ -103,10 +103,10 @@ struct SetupView: View {
 
     private var helperText: String {
         if fromCrew {
-            return "Tap who\u{2019}s here, in seat order from East. A fifth player sits out each hand in turn."
+            return "Tap who\u{2019}s here, in seat order from East. A fifth player sits out each game in turn."
         }
         return hasFifth
-            ? "Tap a tile to change a name. East deals first. The fifth player sits out each hand in turn."
+            ? "Tap a tile to change a name. East deals first. The fifth player sits out each game in turn."
             : "Tap a tile to change a name. East deals first."
     }
 
@@ -125,7 +125,7 @@ struct SetupView: View {
     /// Everyone in the crew, most recent first. Seated people are ivory tiles.
     private var crewPicker: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Your crew").themeText(.heading)
+            Text("Your group").themeText(.heading)
             FlowRows(spacing: 4, minHeight: Theme.minTouch + 4) {
                 ForEach(store.crew) { member in crewChip(member) }
                 Button { addingCrewMember = true } label: {
@@ -237,23 +237,59 @@ struct SetupView: View {
     // MARK: House rules
 
     private var rulesLine: some View {
-        VStack(spacing: 0) {
-            HairLine()
-            HStack(alignment: .center) {
-                Text(rulesSummary).themeText(.label)
-                Spacer(minLength: 8)
-                Button("Change") { showingRules = true }.buttonStyle(BrassLinkStyle())
+        let pie = choice.limit.map { $0 % 100 == 0 ? "$\($0 / 100)" : Money.plain($0) } ?? "None"
+        let jokerless = (jokerlessDoubles ?? true) ? "Double" : "No bonus"
+        let wall = (hotWall ?? false) ? "On" : "Off"
+        let betting = (hasFifth && (sitterOutBets ?? true)) ? "On" : "Off"
+        let cells: [(label: String, value: String, muted: Bool)] = [
+            ("Pie", pie, pie == "None"),
+            ("Jokerless", jokerless, jokerless == "No bonus"),
+            ("Hot wall", wall, wall == "Off"),
+            ("Betting", betting, betting == "Off"),
+        ]
+        let line = Color(hex: 0xEBCB8F, opacity: 0.4)
+        return Button { showingRules = true } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("House rules")
+                        .font(AppFonts.marcellus(24, relativeTo: .title3))
+                        .foregroundStyle(Theme.text)
+                    Spacer(minLength: 8)
+                    Text("Change")
+                        .font(AppFonts.jost(17, medium: true, relativeTo: .body))
+                        .foregroundStyle(Color(hex: 0xEBCB8F))
+                }
+                .padding(.bottom, 12)
+                Rectangle().fill(line).frame(height: 1)
+                HStack(alignment: .top, spacing: 0) {
+                    ForEach(cells.indices, id: \.self) { index in
+                        let cell = cells[index]
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(cell.label.uppercased())
+                                .font(AppFonts.jost(12, medium: true, relativeTo: .caption))
+                                .tracking(1.2)
+                                .foregroundStyle(Color(hex: 0xA9C2AE))
+                            Text(cell.value)
+                                .font(AppFonts.marcellus(21, relativeTo: .title3))
+                                .foregroundStyle(Color(hex: cell.muted ? 0xCFE0D1 : 0xF6DCA8))
+                        }
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        .padding(.leading, index == 0 ? 0 : 12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .overlay(alignment: .leading) {
+                            if index > 0 { Rectangle().fill(line).frame(width: 1) }
+                        }
+                    }
+                }
+                .padding(.vertical, 14)
             }
-            .padding(.vertical, 6)
-            HairLine()
+            .contentShape(Rectangle())
         }
-    }
-
-    /// "House rules: $5 pie, betting on"
-    private var rulesSummary: String {
-        var parts = [choice.limit.map { "\(Money.plain($0).replacingOccurrences(of: ".00", with: "")) pie" } ?? "no limit"]
-        if hasFifth { parts.append((sitterOutBets ?? true) ? "betting on" : "betting off") }
-        return "House rules: " + parts.joined(separator: ", ")
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("House rules. Pie \(pie). Jokerless \(jokerless). Hot wall \(wall). Betting \(betting). Change")
+        .accessibilityHint("Opens the house rules")
     }
 
     private var rulesSheet: some View {

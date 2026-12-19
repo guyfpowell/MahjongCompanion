@@ -10,7 +10,7 @@ final class BookInbox {
     var problem: String?
 
     /// Only phones with the full version can open a book.
-    static func canOpen(access: Access) -> Bool { access.isFull }
+    static func canOpen(access: Access) -> Bool { access.canUseBook }
 
     func open(_ url: URL, access: Access) {
         guard url.pathExtension.lowercased() == Book.fileExtension else { return }
@@ -23,9 +23,9 @@ final class BookInbox {
         do {
             pending = try Book.read(try Data(contentsOf: url))
         } catch BookError.newerFormat {
-            problem = "This book was made by a newer version of MahjTally. Update the app to open it."
+            problem = "These scores were made by a newer version of MahjTally. Update the app to open them."
         } catch {
-            problem = "That file isn\u{2019}t a MahjTally book."
+            problem = "That file isn\u{2019}t a MahjTally scores file."
         }
     }
 }
@@ -95,7 +95,7 @@ struct SendBookView: View {
         let counts = store.bookCounts
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Send the book").themeText(.title).minimumScaleFactor(0.5).lineLimit(1)
+                Text("Pass on the scores").themeText(.title).minimumScaleFactor(0.5).lineLimit(1)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
                 Button("Cancel") { dismiss() }.buttonStyle(BrassLinkStyle())
@@ -107,7 +107,7 @@ struct SendBookView: View {
 
             HairLine().padding(.top, 8)
             CountRow(figure: "\(counts.sessions)", text: counts.sessions == 1 ? "session" : "sessions")
-            CountRow(figure: "\(counts.crew)", text: counts.crew == 1 ? "player in your crew" : "players in your crew")
+            CountRow(figure: "\(counts.crew)", text: counts.crew == 1 ? "player in your group" : "players in your group")
             CountRow(figure: Money.plain(counts.owedTotal),
                      text: "still owed, in \(counts.owedCount) payment\(counts.owedCount == 1 ? "" : "s")")
             CountRow(figure: counts.pie.map { "$\($0 / 100)" } ?? "No limit",
@@ -120,10 +120,10 @@ struct SendBookView: View {
             Spacer(minLength: 16)
 
             if let file {
-                ShareLink(item: file) { Text("Send the book") }
+                ShareLink(item: file) { Text("Pass on the scores") }
                     .buttonStyle(LacquerButtonStyle())
             } else {
-                Button("Send the book") {}.buttonStyle(LacquerButtonStyle()).disabled(true)
+                Button("Pass on the scores") {}.buttonStyle(LacquerButtonStyle()).disabled(true)
             }
         }
         .padding(.horizontal, Theme.pagePadding)
@@ -166,7 +166,7 @@ struct ReceiveBookView: View {
                 .themeText(.label, color: Theme.brassLink)
                 .padding(.top, 14)
             Text(summary.isEmpty ? "You\u{2019}re already up to date"
-                                 : "Add \(sender.map { "\($0)\u{2019}s" } ?? "this") book to yours?")
+                                 : sender.map { "Scores from \($0)" } ?? "Scores received")
                 .themeText(.longTitle)
                 .minimumScaleFactor(0.6)
                 .accessibilityAddTraits(.isHeader)
@@ -174,7 +174,7 @@ struct ReceiveBookView: View {
             BookTiles().padding(.top, 12)
 
             if summary.isEmpty {
-                Text("Everything in this book is already on this phone, so nothing was changed.")
+                Text("Everything in these scores is already on this phone, so nothing was changed.")
                     .themeText(.body).padding(.top, 12)
             } else {
                 HairLine().padding(.top, 8)
@@ -209,7 +209,7 @@ struct ReceiveBookView: View {
             Spacer(minLength: 16)
 
             if !summary.isEmpty {
-                Button("Add to my book") {
+                Button("Add to my scores") {
                     store.receive(book)
                     dismiss()
                 }
@@ -226,6 +226,6 @@ struct ReceiveBookView: View {
     }
 }
 
-#Preview("Send the book") {
+#Preview("Pass on the scores") {
     SendBookView().environment(GameStore.sampleOwing).phonePreview()
 }

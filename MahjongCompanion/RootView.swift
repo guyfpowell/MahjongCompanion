@@ -21,6 +21,7 @@ struct RootView: View {
     @Environment(Access.self) private var access
     @Environment(BookInbox.self) private var inbox
     @State private var path: [Route] = []
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -66,7 +67,7 @@ struct RootView: View {
                     SettingsView(onReset: {
                         store.resetEverything()
                         #if DEBUG
-                        access.debugResetAllowance()
+                        access.debugWipe()
                         #endif
                         path.removeAll()
                     })
@@ -74,6 +75,11 @@ struct RootView: View {
             }
         }
         .tint(Theme.brassLink)
+        // The screen stays on while a session is open. Home, ending the session and the
+        // background all let it sleep again.
+        .onAppear { updateAwake() }
+        .onChange(of: store.screen) { _, _ in updateAwake() }
+        .onChange(of: scenePhase) { _, _ in updateAwake() }
         .sheet(item: Binding(get: { inbox.pending.map(PendingBook.init) }, set: { if $0 == nil { inbox.pending = nil } })) { item in
             ReceiveBookView(book: item.book)
         }
@@ -89,6 +95,12 @@ struct RootView: View {
         .sensoryFeedback(trigger: store.winTotal) { old, new in new > old ? .success : nil }
         // The table is dark, so the status bar and system sheets are too.
         .preferredColorScheme(.dark)
+    }
+}
+
+extension RootView {
+    fileprivate func updateAwake() {
+        KeepAwake.update(sessionOpen: store.screen != .home, inBackground: scenePhase == .background)
     }
 }
 

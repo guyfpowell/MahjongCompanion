@@ -8,11 +8,11 @@ struct PaywallView: View {
 
     private static let features: [(title: String, detail: String)] = [
         ("Unlimited sessions", "Play every week, as long as you like"),
-        ("Your crew", "Everyone saved, ready to seat"),
-        ("Every session kept", "Hands, winners and payments"),
+        ("Your group", "Everyone saved, ready to seat"),
+        ("Every session kept", "Games, winners and payments"),
         ("Who still owes whom", "Tick payments off as they\u{2019}re made"),
         ("Standings", "Who\u{2019}s up this year and all time"),
-        ("Up to four tables", "Each phone scans in the others"),
+        ("Pass on the scores", "Whoever tracks next gets everything"),
     ]
 
     var body: some View {
@@ -83,6 +83,7 @@ struct PaywallView: View {
     }
 
     private var buyTitle: String {
+        // The price is the StoreKit product's displayPrice, never typed in here.
         access.priceText.map { "Unlock for \($0)" } ?? "Unlock the full version"
     }
 }

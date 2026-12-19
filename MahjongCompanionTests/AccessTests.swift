@@ -68,7 +68,6 @@ struct AccessTests {
         #expect(access.canStartSession && access.allowanceText == "1 of 2 free sessions left")
         access.sessionReachedThirdHand()
         #expect(!access.canStartSession)
-        #expect(access.usedText == "This was your second free session.")
     }
 
     @Test func theFullVersionNeverRunsOut() {
@@ -108,7 +107,7 @@ struct AccessTests {
     #if DEBUG
     @Test func resetEverythingIsTheOnlyWayBack() {
         let access = Access.sample(used: 2)
-        access.debugResetAllowance()
+        access.debugWipe()
         #expect(access.freeSessionsUsed == 0 && access.canStartSession)
     }
     #endif
@@ -201,5 +200,83 @@ struct ThirdHandTests {
         store.onThirdHand = { _ in counted += 1 }
         store.record(.wallGame)
         #expect(counted == 1)
+    }
+
+    // MARK: What free phones can and can't do
+
+    @Test func freePhonesLoseOnlyTheBookTablesAndASessionsBeyondTwo() {
+        let free = Access.sample(full: false, used: 0)
+        #expect(free.canStartSession)
+        #expect(!free.canUseBook)
+        let full = Access.sample(full: true)
+        #expect(full.canUseBook && full.canStartSession)
+    }
+
+    @Test func afterTwoSessionsOnlyStartingANewOneIsBlocked() {
+        let used = Access.sample(full: false, used: 2)
+        #expect(!used.canStartSession)                              // "Start a session" opens the paywall
+        used.requestPaywall()
+        #expect(used.paywallShowing)
+    }
+
+    @Test func aFreePhoneIsSentToThePaywallForTheBook() {
+        let free = Access.sample(full: false, used: 0)
+        let inbox = BookInbox()
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("x.mahjongbook")
+        try? Data("x".utf8).write(to: url)
+        inbox.open(url, access: free)
+        #expect(free.paywallShowing && inbox.pending == nil && inbox.problem == nil)
+    }
+
+    @Test func freePhonesKeepCrewHistoryStandingsAndPaymentsAfterTheirTwoSessions() {
+        let clock = TestClock()
+        let url = tempLibraryURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let store = GameStore(fileURL: url, now: { clock.date })
+        let access = Access.sample(full: false, used: 2)
+        let crew = ["Linda", "Priya", "Joan", "Bev"].compactMap { store.addCrewMember(name: $0) }
+        store.startSession()
+        store.startPlaying(names: crew.map(\.name), settings: GameSettings(), players: crew.map(\.player))
+        store.record(.win(winner: 2, source: .selfPick, value: 25, jokers: .withJokers))
+        store.endSession()
+        #expect(!access.canStartSession)
+        // None of these look at the purchase: crew, History, Still owed, ticks and Standings all work.
+        #expect(store.crew.count == 4)
+        #expect(store.endedSessions.count == 1)
+        let owed = store.stillOwed().flatMap(\.payments)
+        #expect(owed.count == 3)
+        store.setPaid(true, owed[0])
+        #expect(store.owedSummary.count == 2)
+        #expect(!store.standings(for: .allTime).isEmpty)
+    }
+
+    // MARK: Testing tools (debug builds)
+
+    @Test func pretendPaidSwitchesBetweenFreeAndFull() {
+        defer { DebugTools.pretendPaid = false }
+        let access = Access.sample(full: false, used: 0)
+        #expect(!access.isFull && !access.canUseBook)
+        access.debugSetPretendPaid(true)
+        #expect(access.isFull && access.canUseBook)
+        access.debugSetPretendPaid(false)
+        #expect(!access.isFull && !access.canUseBook)
+    }
+
+    @Test func freeSessionsUsedCanBeSetToZeroOneOrTwo() {
+        let access = Access.sample(full: false, used: 0)
+        for count in [2, 1, 0, 2] {
+            access.debugSetFreeSessionsUsed(count)
+            #expect(access.freeSessionsUsed == count)
+            #expect(access.canStartSession == (count < 2))
+        }
+        access.debugSetFreeSessionsUsed(9)
+        #expect(access.freeSessionsUsed == 2)                       // never more than the allowance
+    }
+
+    @Test func theWipeClearsTheCountPurchaseStateAndPretendPaid() {
+        let access = Access.sample(full: false, used: 2)
+        DebugTools.pretendPaid = true
+        access.debugWipe()
+        #expect(access.freeSessionsUsed == 0 && !access.isFull && DebugTools.pretendPaid == false)
     }
 }

@@ -50,7 +50,7 @@ struct ComponentGallery: View {
 
                 ValueGrid(selection: $value)
 
-                Button("Deal the first hand") {}.buttonStyle(LacquerButtonStyle())
+                Button("Deal the first game") {}.buttonStyle(LacquerButtonStyle())
 
                 Rack {
                     HStack(alignment: .firstTextBaseline) {

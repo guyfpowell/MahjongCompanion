@@ -143,22 +143,23 @@ struct TableView: View {
                 .multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
             Text(access.isFull
-                 ? "A session lasts 24 hours from the first hand. Settle up, then start a new one."
-                 : "A session lasts 24 hours from the first hand. Settle up now. The full version has unlimited sessions.")
+                 ? "A session lasts 24 hours from the first game. Settle up, then start a new one."
+                 : "Settle up now. Unlock the full version for unlimited sessions.")
                 .themeText(.label)
                 .multilineTextAlignment(.center)
                 .padding(.top, 16)
-            if !access.isFull, access.freeSessionsUsed > 0 {
-                Text(access.usedText)
-                    .themeText(.body)
-                    .padding(.top, 22)
-            }
             Spacer(minLength: 24)
             NavigationLink(value: Route.settle) { Text("Settle up") }
                 .buttonStyle(LacquerButtonStyle())
-            Button("End session") { confirmingEnd = true }
-                .buttonStyle(BrassLinkStyle())
-                .padding(.top, 4)
+            if access.isFull {
+                Button("End session") { confirmingEnd = true }
+                    .buttonStyle(BrassLinkStyle())
+                    .padding(.top, 4)
+            } else {
+                Button("Unlock the full version") { access.requestPaywall() }
+                    .buttonStyle(BrassLinkStyle())
+                    .padding(.top, 4)
+            }
         }
         .padding(.horizontal, Theme.pagePadding)
         .padding(.bottom, 12)
@@ -166,7 +167,7 @@ struct TableView: View {
             Button("End session", role: .destructive) { store.endSession() }
             Button("Not yet", role: .cancel) {}
         } message: {
-            Text("The session is closed and you go back Home. Its hands and payments are kept.")
+            Text("The session is closed and you go back Home. Its games and payments are kept.")
         }
     }
 
@@ -175,13 +176,24 @@ struct TableView: View {
     private var header: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Hand \(store.handNumber)")
+                Text("Game \(store.handNumber)")
                     .themeText(.title)
                     .accessibilityAddTraits(.isHeader)
                 Text("\(store.name(store.east)) deals")
                     .themeText(.label, color: Theme.brassLink)
             }
             Spacer(minLength: 8)
+            #if DEBUG
+            // Debug builds only: Settings (and its Testing tools) from mid-session.
+            NavigationLink(value: Route.settings) {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 22))
+                    .foregroundStyle(Theme.brassLink)
+                    .frame(width: 44, height: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Settings")
+            #endif
             NavigationLink(value: Route.settle) { Text("Settle up") }
                 .buttonStyle(BrassLinkStyle())
         }
@@ -285,7 +297,7 @@ struct TableView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(store.name(sitter)), sitting out. \(store.settings.sitterOutBets ? betText + "." : "")")
-                .accessibilityHint("Swap who sits out this hand")
+                .accessibilityHint("Swap who sits out this game")
 
                 if store.settings.sitterOutBets {
                     Button(store.betDecided ? "Change" : "Choose") { choosing = .bet }
@@ -308,7 +320,7 @@ struct TableView: View {
         VStack(spacing: 0) {
             HairLine()
             HStack(spacing: 0) {
-                Button("Nobody won") { store.record(.wallGame) }
+                Button("Wall game") { store.record(.wallGame) }
                     .buttonStyle(LetteredChoice())
                 HairLine(vertical: true)
                 NavigationLink(value: Route.problem) { Text("Sort a problem") }
@@ -331,7 +343,7 @@ struct TableView: View {
                     .buttonStyle(BrassLinkStyle())
                     .disabled(!store.canUndo)
                     .opacity(store.canUndo ? 1 : 0.4)
-                NavigationLink(value: Route.hands) { Text("See all hands") }
+                NavigationLink(value: Route.hands) { Text("See all games") }
                     .buttonStyle(BrassLinkStyle())
             }
         }
@@ -373,7 +385,7 @@ struct BetSheet: View {
                     .accessibilityAddTraits(.isHeader)
             }
             Groove(options: store.seated, selection: $pick) { store.name($0) }
-            Button("No bet this hand") {
+            Button("No bet this game") {
                 store.placeNoBet()
                 dismiss()
             }
@@ -412,13 +424,13 @@ struct SwapSitterSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text("Who sits out this hand?")
+            Text("Who sits out this game?")
                 .themeText(.heading)
                 .font(AppFonts.marcellus(30, relativeTo: .title2))
                 .minimumScaleFactor(0.7)
                 .accessibilityAddTraits(.isHeader)
             Groove(options: (0..<store.seats).filter { $0 != store.east }, selection: $choice) { store.name($0) }
-            Text("East always plays. Only this hand changes.")
+            Text("East always plays. Only this game changes.")
                 .themeText(.label)
             Button("Done") {
                 if let choice, choice != store.sitter { store.setSitter(choice) }
