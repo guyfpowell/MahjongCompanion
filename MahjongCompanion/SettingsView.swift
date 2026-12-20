@@ -25,7 +25,7 @@ struct SettingsView: View {
                 VStack(spacing: 0) {
                     HairLine()
                     LineRow(title: "Keep screen on",
-                            subtitle: "Stops your phone locking between games. Uses more battery.") {
+                            subtitle: "Stops your phone locking while you play. Uses more battery.") {
                         Toggle("Keep screen on", isOn: $keepScreenOn)
                             .labelsHidden()
                             .tint(Theme.brassLink)
