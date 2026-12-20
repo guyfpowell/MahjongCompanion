@@ -31,8 +31,9 @@ struct PreviewCard: View {
 
             Spacer(minLength: 16)
 
-            Text(BookPreview.instruction)
+            Text("To add these, tap Share \(Image(systemName: "square.and.arrow.up")), then MahjTally.")
                 .themeText(.body)
+                .accessibilityLabel(BookPreview.instruction)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.bottom, 40)
         }
