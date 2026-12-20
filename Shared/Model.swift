@@ -246,7 +246,7 @@ nonisolated struct Library: Codable, Equatable, Sendable {
     static func migrate(_ saved: SavedGame, modified: Date) -> Library {
         let valid = saved.playerNames.count == GameState.playerCount
         let running = valid && saved.inProgress
-        let names = valid ? saved.playerNames : GameStore.emptyNames
+        let names = valid ? saved.playerNames : ["", "", "", ""]
         let lineUp = LineUp(players: names.map { Player(name: $0) },
                             settings: saved.settings, events: saved.events, started: running,
                             customLimitDollars: saved.customLimitDollars,

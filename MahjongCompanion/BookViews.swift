@@ -18,68 +18,28 @@ final class BookInbox {
             access.requestPaywall()
             return
         }
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        // Copy the file out of the security-scoped location first, then read the copy.
         do {
-            pending = try Book.read(try Data(contentsOf: url))
+            let copy = try Self.copyToTemporaryFolder(url)
+            defer { try? FileManager.default.removeItem(at: copy.deletingLastPathComponent()) }
+            pending = try Book.read(try Data(contentsOf: copy))
         } catch BookError.newerFormat {
             problem = "This was sent from a newer version of MahjTally. Update the app to add these scores."
         } catch {
             problem = "That file isn\u{2019}t a MahjTally scores file."
         }
     }
-}
 
-// MARK: - The tiles
-
-/// Three tiles with the East wind on top, as on Home but smaller.
-struct BookTiles: View {
-    private func face<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        TileSurface(corner: 14, edge: 9) {
-            content().frame(width: 96, height: 118)
-        }
-        .frame(width: 96)
-    }
-
-    var body: some View {
-        ZStack {
-            face { Color.clear }.rotationEffect(.degrees(-8)).offset(x: -40, y: 10)
-            face { Color.clear }.rotationEffect(.degrees(8)).offset(x: 40, y: 10)
-            face {
-                VStack(spacing: 2) {
-                    Text("E").themeText(.tileLetter, color: Theme.tileRed)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                    TileArt(name: "wind-east", ink: Theme.red).padding(.horizontal, 6)
-                }
-                .padding(8)
-            }
-            .zIndex(1)
-        }
-        .frame(maxWidth: .infinity)
-        .frame(height: 170)
-        .accessibilityHidden(true)
-    }
-}
-
-/// "14  sessions": a big number in brass beside what it counts.
-private struct CountRow: View {
-    let figure: String
-    let text: String
-
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 14) {
-                Text(figure)
-                    .themeText(.lettering, color: Theme.heroAmount)
-                    .font(AppFonts.marcellus(40, relativeTo: .title))
-                    .minimumScaleFactor(0.6).lineLimit(1)
-                    .frame(width: 112, alignment: .trailing)
-                Text(text).themeText(.name).frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(.vertical, 14)
-            HairLine()
-        }
-        .accessibilityElement(children: .combine)
+    /// Copies `url` (which may be security-scoped, as from Messages, Mail or Files) into a folder of its own.
+    static func copyToTemporaryFolder(_ url: URL) throws -> URL {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("incoming-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let copy = folder.appendingPathComponent(url.lastPathComponent)
+        try FileManager.default.copyItem(at: url, to: copy)
+        return copy
     }
 }
 
@@ -90,6 +50,7 @@ struct SendBookView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var file: URL?
+    @State private var sharing = false
 
     var body: some View {
         let counts = store.bookCounts
@@ -98,7 +59,7 @@ struct SendBookView: View {
                 Text("Pass on the scores").themeText(.title).minimumScaleFactor(0.5).lineLimit(1)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
-                Button("Cancel") { dismiss() }.buttonStyle(BrassLinkStyle())
+                Button("Close") { dismiss() }.buttonStyle(BrassLinkStyle())
             }
             .padding(.top, 28)
             Text("For whoever tracks next time").themeText(.label).padding(.top, 2)
@@ -119,8 +80,8 @@ struct SendBookView: View {
 
             Spacer(minLength: 16)
 
-            if let file {
-                ShareLink(item: file) { Text("Pass on the scores") }
+            if file != nil {
+                Button("Pass on the scores") { sharing = true }
                     .buttonStyle(LacquerButtonStyle())
             } else {
                 Button("Pass on the scores") {}.buttonStyle(LacquerButtonStyle()).disabled(true)
@@ -130,6 +91,19 @@ struct SendBookView: View {
         .padding(.bottom, 16)
         .tableScreen()
         .task { file = prepare() }
+        .sheet(isPresented: $sharing) {
+            if let file {
+                ActivityView(file: file, message: shareMessage)
+                    .presentationDetents([.medium, .large])
+                    .ignoresSafeArea()
+            }
+        }
+    }
+
+    /// Goes with the file, so the person receiving it knows what to do.
+    private var shareMessage: String {
+        let name = store.library.ownerName.flatMap { $0.isEmpty ? nil : $0 }
+        return "\(name.map { "Scores from \($0)" } ?? "MahjTally scores"). Tap the file, then Share, then MahjTally."
     }
 
     /// Writes the book to a temporary file so the share sheet can send it as an attachment.
@@ -228,4 +202,37 @@ struct ReceiveBookView: View {
 
 #Preview("Pass on the scores") {
     SendBookView().environment(GameStore.sampleOwing).phonePreview()
+}
+
+// MARK: - The share sheet
+
+/// The system share sheet with the scores file and a line of text. The file is always offered
+/// as a file of type `com.mahjtally.book`, never as text or JSON data.
+private struct ActivityView: UIViewControllerRepresentable {
+    let file: URL
+    let message: String
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: [message, ScoresFileItem(file: file)], applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+
+private final class ScoresFileItem: NSObject, UIActivityItemSource {
+    let file: URL
+    init(file: URL) { self.file = file }
+
+    func activityViewControllerPlaceholderItem(_ controller: UIActivityViewController) -> Any { file }
+
+    func activityViewController(_ controller: UIActivityViewController,
+                                itemForActivityType activityType: UIActivity.ActivityType?) -> Any? { file }
+
+    func activityViewController(_ controller: UIActivityViewController,
+                                dataTypeIdentifierForActivityType activityType: UIActivity.ActivityType?) -> String {
+        "com.mahjtally.book"
+    }
+
+    func activityViewController(_ controller: UIActivityViewController,
+                                subjectForActivityType activityType: UIActivity.ActivityType?) -> String { file.lastPathComponent }
 }

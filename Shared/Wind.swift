@@ -31,3 +31,9 @@ nonisolated enum Wind: Int, CaseIterable, Equatable {
     /// Name of the engraved character in TileArt.xcassets.
     var artName: String { "wind-\(name.lowercased())" }
 }
+
+/// The tile artwork shown beside a line in "Tonight's hands".
+nonisolated enum HandArt: Equatable {
+    case wind(Wind)
+    case oneDot, dragonRed, dragonGreen, dragonWhite
+}

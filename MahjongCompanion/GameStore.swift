@@ -1,24 +1,6 @@
 import Foundation
 import Observation
 
-/// What goes in the save file.
-nonisolated struct SavedGame: Codable, Equatable {
-    var playerNames: [String]
-    var settings: GameSettings
-    var events: [GameEvent]
-    var inProgress: Bool
-    /// The last custom pie amount in dollars, and whether Other is the selected tile.
-    /// Optional so games saved before Other existed still load.
-    var customLimitDollars: Int?
-    var otherLimitSelected: Bool?
-}
-
-/// The tile artwork shown beside a line in "Tonight's hands".
-enum HandArt: Equatable {
-    case wind(Wind)
-    case oneDot, dragonRed, dragonGreen, dragonWhite
-}
-
 /// One line in "Tonight's hands".
 struct HandRow: Identifiable {
     /// Index of the event in the log.

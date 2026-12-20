@@ -68,17 +68,6 @@ struct BackHomeButton: View {
     }
 }
 
-/// A fine brass line.
-struct HairLine: View {
-    var vertical = false
-
-    var body: some View {
-        Rectangle().fill(Theme.brassLine)
-            .frame(width: vertical ? 1 : nil, height: vertical ? nil : 1)
-            .accessibilityHidden(true)
-    }
-}
-
 /// Plain lettering for a choice set between two brass lines, such as "Nobody won | Sort a problem".
 struct LetteredChoice: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {

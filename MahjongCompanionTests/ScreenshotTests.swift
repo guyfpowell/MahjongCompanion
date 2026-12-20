@@ -52,5 +52,7 @@ struct ScreenshotTests {
         let book = four.makeBook()
         shoot("18-receive-book", ReceiveBookView(book: book).environment(GameStore.sampleFresh))
         shoot("08-paywall", PaywallView().environment(free))
+        shoot("19-preview-card", PreviewCard(preview: BookPreview(book)))
+        shoot("20-preview-card-unreadable", PreviewCard(preview: nil))
     }
 }
