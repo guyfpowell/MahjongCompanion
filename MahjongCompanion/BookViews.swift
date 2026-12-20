@@ -74,7 +74,7 @@ struct SendBookView: View {
             CountRow(figure: counts.pie.map { "$\($0 / 100)" } ?? "No limit",
                      text: counts.pie == nil ? "on losses, and your other house rules" : "pie, and your other house rules")
 
-            Text("Send it by text, WhatsApp or AirDrop. They need the full version. When they\u{2019}ve played, they send it back the same way.")
+            Text("Send the latest scores. Share them back and forth as often as you like. The recipient needs the full version of MahjTally.")
                 .themeText(.body)
                 .padding(.top, 18)
 
