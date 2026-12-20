@@ -21,7 +21,7 @@
       "children": [
         { "path": "<PRODUCTS>/MahjongCompanion.app", "id": "000000000000000000000120", "type": "wrapper.application", "index": false },
         { "path": "<PRODUCTS>/MahjongCompanionTests.xctest", "id": "FD17A29530D4889200C74F0C", "type": "wrapper.cfbundle", "index": false },
-        { "path": "<PRODUCTS>/MahjTallyPreview.appex", "id": "000000000000000000000130", "type": "wrapper.app-extension", "index": false, "target-membership": [ { "target": "MahjongCompanion", "build-phase": "MahjongCompanion/copy/Embed Foundation Extensions", "attributes": [ "code-sign-on-copy" ] } ] },
+        { "path": "<PRODUCTS>/MahjTallyPreview.appex", "id": "000000000000000000000130", "type": "wrapper.app-extension", "index": false, "target-membership": [ "MahjongCompanion/copy/Embed Foundation Extensions" ] },
       ],
     },
   ],
@@ -32,13 +32,17 @@
       "product": "Products/MahjongCompanion.app",
       "product-type": "application",
       "dependencies": [
-        { "target": "MahjTallyPreview" },
+        "MahjTallyPreview",
       ],
       "build-phases": [
         "compile-sources",
         "frameworks",
         "resources",
-        { "kind": "copy", "name": "Embed Foundation Extensions", "bundle-base-path": "plugins-directory" },
+        {
+          "kind": "copy",
+          "name": "Embed Foundation Extensions",
+          "bundle-base-path": "plugins-directory",
+        },
       ],
       "build-settings": {
         "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
@@ -104,6 +108,10 @@
           "@executable_path/../../Frameworks",
         ],
         "MARKETING_VERSION": "1.0",
+        "OTHER_LDFLAGS": [
+          "-framework",
+          "QuickLook",
+        ],
         "PRODUCT_BUNDLE_IDENTIFIER": "com.mahjtally.app.quicklook",
         "PRODUCT_NAME": "$(TARGET_NAME)",
         "SDKROOT": "iphoneos",

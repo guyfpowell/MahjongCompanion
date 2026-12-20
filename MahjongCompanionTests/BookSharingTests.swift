@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import UniformTypeIdentifiers
+import UIKit
 @testable import MahjongCompanion
 
 /// Sending the scores as a real file, and the Quick Look card for it.
@@ -89,5 +90,60 @@ struct BookSharingTests {
         let book = GameStore.sampleFresh.makeBook()
         let preview = BookPreview(book)
         #expect(preview.owedTotal == 0 && preview.sessionCount == 0)
+    }
+}
+
+/// Why a received file must open as a MahjTally file and not as JSON text.
+@MainActor
+@Suite("How iOS identifies the scores file")
+struct BookFileTypeTests {
+    @Test func theExtensionResolvesToTheBookTypeAndNotToTextOrJson() throws {
+        let type = try #require(UTType(filenameExtension: "mahjtally"))
+        #expect(type.identifier == "com.mahjtally.book")
+        #expect(type.conforms(to: .data) && type.conforms(to: .content))
+        #expect(!type.conforms(to: .json))
+        #expect(!type.conforms(to: .text))
+        #expect(!type.conforms(to: .plainText))
+        #expect(!type.conforms(to: UTType("public.source-code")!))
+        // The old extension from the first TestFlight builds is the same type.
+        #expect(UTType(filenameExtension: "mahjongbook")?.identifier == "com.mahjtally.book")
+    }
+
+    @Test func theTypeClaimsNoMimeType() throws {
+        let type = try #require(UTType("com.mahjtally.book"))
+        #expect(type.tags[.mimeType] ?? [] == [])
+        // And JSON's own MIME type still means JSON.
+        #expect(UTType(mimeType: "application/json") == .json)
+        #expect(UTType(mimeType: "application/json")?.identifier != "com.mahjtally.book")
+    }
+
+    @Test func theShareSheetGetsTheFileAsTheBookType() throws {
+        let book = GameStore.sampleOwing.makeBook()
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("share-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent(book.fileName)
+        try book.fileData().write(to: url)
+
+        let item = ScoresFileItem(file: url)
+        let controller = UIActivityViewController(activityItems: ["Scores", item], applicationActivities: nil)
+        #expect(item.activityViewController(controller, itemForActivityType: nil) as? URL == url)
+        #expect(item.activityViewController(controller, dataTypeIdentifierForActivityType: nil) == "com.mahjtally.book")
+        #expect(item.activityViewController(controller, dataTypeIdentifierForActivityType: .message) == "com.mahjtally.book")
+        #expect(item.activityViewController(controller, dataTypeIdentifierForActivityType: .mail) == "com.mahjtally.book")
+        // What is shared is a file URL, never the JSON as a string or data.
+        #expect(url.isFileURL && url.pathExtension == "mahjtally")
+        let shared = try #require(item.activityViewController(controller, itemForActivityType: .message))
+        #expect(!(shared is String) && !(shared is Data))
+    }
+
+    @Test func theExtensionIsAskedForTheBookType() throws {
+        let plist = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Config/Info-Preview.plist")
+        let info = try #require(NSDictionary(contentsOf: plist) as? [String: Any])
+        let ext = try #require(info["NSExtension"] as? [String: Any])
+        let attributes = try #require(ext["NSExtensionAttributes"] as? [String: Any])
+        #expect(ext["NSExtensionPointIdentifier"] as? String == "com.apple.quicklook.preview")
+        #expect(attributes["QLSupportedContentTypes"] as? [String] == ["com.mahjtally.book"])
     }
 }

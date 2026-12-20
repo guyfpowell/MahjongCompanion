@@ -208,7 +208,7 @@ struct ReceiveBookView: View {
 
 /// The system share sheet with the scores file and a line of text. The file is always offered
 /// as a file of type `com.mahjtally.book`, never as text or JSON data.
-private struct ActivityView: UIViewControllerRepresentable {
+struct ActivityView: UIViewControllerRepresentable {
     let file: URL
     let message: String
 
@@ -219,7 +219,7 @@ private struct ActivityView: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
 
-private final class ScoresFileItem: NSObject, UIActivityItemSource {
+final class ScoresFileItem: NSObject, UIActivityItemSource {
     let file: URL
     init(file: URL) { self.file = file }
 
