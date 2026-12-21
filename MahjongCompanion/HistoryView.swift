@@ -36,7 +36,7 @@ struct HistoryView: View {
 
     var body: some View {
         let sessions = self.sessions
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: 0) {
                 BackHomeButton().padding(.top, 4)
                 Text("History")
@@ -83,7 +83,6 @@ struct HistoryView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(session.resultTitle).themeText(.lettering)
                     .font(AppFonts.marcellus(28, relativeTo: .title2))
-                    .minimumScaleFactor(0.7)
                     .lineLimit(1)
                 (Text(detail(session)) + Text(unpaid > 0 ? " \u{00B7} \(unpaid) unpaid" : "")
                     .foregroundColor(Theme.warningOnRack))
@@ -92,6 +91,7 @@ struct HistoryView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             if let amount = session.topAmount {
                 Text(Money.signed(amount)).themeText(.money, color: Theme.heroAmount)
+                    .fixedSize()
             }
         }
         .padding(.vertical, 16)
@@ -138,7 +138,7 @@ struct SessionDetailView: View {
     let sessionID: UUID
 
     var body: some View {
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
                     Spacer()
@@ -166,7 +166,7 @@ struct SessionDetailView: View {
         Text(Dates.long(Standings.date(of: session))).themeText(.label, color: Theme.brassLink).padding(.top, 8)
         Text(session.resultTitle).themeText(.longTitle).accessibilityAddTraits(.isHeader)
         if let amount = session.topAmount {
-            Text(Money.signed(amount)).themeText(.hero).minimumScaleFactor(0.7).lineLimit(1)
+            Text(Money.signed(amount)).themeText(.hero).minimumScaleFactor(0.5).lineLimit(1)
         }
 
         Text("Settle up").themeText(.heading).padding(.top, 30)
@@ -189,11 +189,14 @@ struct SessionDetailView: View {
         VStack(alignment: .leading, spacing: 12) {
             ForEach(totals.players.indices.sorted { totals.balances[$0] > totals.balances[$1] }, id: \.self) { index in
                 HStack(spacing: 12) {
-                    Text(totals.players[index].name).themeText(.name)
-                    Spacer()
+                    // A name that is too long ends in "…"; the wins and the money are always whole.
+                    Text(totals.players[index].name).themeText(.name).lineLimit(1)
+                    Spacer(minLength: 8)
                     Text("\(totals.wins[index]) \(totals.wins[index] == 1 ? "win" : "wins")").themeText(.label)
+                        .fixedSize()
                     Text(Money.signed(totals.balances[index])).themeText(.lettering)
                         .frame(minWidth: 92, alignment: .trailing)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
                 .accessibilityElement(children: .combine)
             }

@@ -91,7 +91,8 @@ nonisolated struct Transfer: Equatable, Sendable {
 
 /// Everything derived by replaying a game's log.
 nonisolated struct GameState: Equatable, Sendable {
-    /// The usual table. With five players one sits out each hand.
+    /// The usual table. With five players one sits out each hand; with three, North is empty.
+    static let minPlayers = 3
     static let playerCount = 4
     static let maxPlayers = 5
     static let wrongChallengePenalty = 50
@@ -108,7 +109,7 @@ nonisolated struct GameState: Equatable, Sendable {
     private(set) var payments: [[Payment]] = []
 
     init(seats: Int = GameState.playerCount, setups: [HandSetupEntry] = []) {
-        self.seats = seats == Self.maxPlayers ? Self.maxPlayers : Self.playerCount
+        self.seats = (Self.minPlayers...Self.maxPlayers).contains(seats) ? seats : Self.playerCount
         self.setups = setups
         self.balances = [Int](repeating: 0, count: self.seats)
     }
@@ -260,8 +261,10 @@ nonisolated struct Game: Equatable, Sendable {
         self.handSetups = handSetups
     }
 
-    /// 4 or 5.
-    var seats: Int { playerNames.count == GameState.maxPlayers ? GameState.maxPlayers : GameState.playerCount }
+    /// 3, 4 or 5.
+    var seats: Int {
+        (GameState.minPlayers...GameState.maxPlayers).contains(playerNames.count) ? playerNames.count : GameState.playerCount
+    }
 
     var state: GameState {
         GameState.replay(events, settings: settings, seats: seats, setups: handSetups)

@@ -9,8 +9,6 @@ struct PreviewCard: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(preview?.heading ?? "MahjTally scores")
                 .themeText(.longTitle)
-                .minimumScaleFactor(0.6)
-                .lineLimit(2)
                 .accessibilityAddTraits(.isHeader)
                 .padding(.top, 28)
             if let preview {

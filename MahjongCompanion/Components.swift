@@ -105,7 +105,6 @@ struct PaymentLine: View {
                 Text(text)
                     .themeText(.money, color: done ? Theme.brassLink.opacity(0.75) : Theme.text)
                     .strikethrough(done, color: Theme.brassLink)
-                    .minimumScaleFactor(0.7)
                     .lineLimit(2)
                 if let subtitle { Text(subtitle).themeText(.label) }
             }
@@ -113,6 +112,7 @@ struct PaymentLine: View {
             Text(Money.plain(amount))
                 .themeText(.money, color: done ? Theme.brassLink.opacity(0.75) : Theme.text)
                 .strikethrough(done, color: Theme.brassLink)
+                .fixedSize()
             if let ticked { TickCircle(ticked: ticked) }
         }
         .padding(.vertical, 14)

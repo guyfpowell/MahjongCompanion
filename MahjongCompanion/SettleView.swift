@@ -39,19 +39,6 @@ private struct TileBack: View {
 
 // MARK: - A dot per win
 
-/// A small disc with a ring and a dot, in the way a circle tile is drawn. Alternates navy and green.
-struct WinDot: View {
-    let green: Bool
-
-    var body: some View {
-        let ink = green ? Theme.green : Theme.navy
-        Circle().fill(Theme.tileFace)
-            .overlay { Circle().strokeBorder(ink, lineWidth: 3) }
-            .overlay { Circle().fill(ink).frame(width: 7, height: 7) }
-            .frame(width: 28, height: 28)
-    }
-}
-
 // MARK: - Settle up
 
 struct SettleView: View {
@@ -69,7 +56,7 @@ struct SettleView: View {
     @State private var confirmingEnd = false
 
     var body: some View {
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
                     Spacer()
@@ -146,7 +133,7 @@ struct SettleView: View {
                 if let amount {
                     Text(Money.signed(amount))
                         .themeText(.hero)
-                        .minimumScaleFactor(0.7)
+                        .minimumScaleFactor(0.5)
                         .lineLimit(1)
                 }
             }
@@ -212,17 +199,16 @@ struct SettleView: View {
                     .accessibilityElement(children: .combine)
                 } else {
                     HStack(spacing: 12) {
+                        // A name that is too long ends in "…"; the wins and the money are always whole.
                         Text(standing.name).themeText(.name)
-                            .frame(width: 84, alignment: .leading)
-                        HStack(spacing: 6) {
-                            ForEach(0..<standing.wins, id: \.self) { WinDot(green: $0 % 2 == 1) }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityHidden(true)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         Text(winsText(standing.wins)).themeText(.label)
+                            .fixedSize()
                         Text(Money.signed(standing.balance))
                             .themeText(.lettering)
                             .frame(minWidth: 96, alignment: .trailing)
+                            .fixedSize(horizontal: true, vertical: false)
                     }
                     .accessibilityElement(children: .combine)
                 }

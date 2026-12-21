@@ -62,7 +62,9 @@ private struct DiamondLayout: Layout {
                 subview.place(at: CGPoint(x: origin.x + m.tile / 2, y: origin.y + (m.step + overlap) / 2),
                               anchor: .center, proposal: ProposedViewSize(width: m.tile + gap, height: nil))
             } else {
-                subview.place(at: origin, anchor: .topLeading, proposal: ProposedViewSize(width: m.tile, height: nil))
+                // All four tiles are exactly the same size: the tallest one's.
+                subview.place(at: origin, anchor: .topLeading,
+                              proposal: ProposedViewSize(width: m.tile, height: m.step + overlap))
             }
         }
     }
@@ -105,7 +107,7 @@ struct TableView: View {
     }
 
     private func playing(at date: Date) -> some View {
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: 0) {
                 header
                 if store.session?.inLastHour(at: date) == true, let ends = store.sessionEndsAt {
@@ -200,7 +202,7 @@ struct TableView: View {
         return Group {
             if typeSize.isAccessibilitySize {
                 VStack(spacing: 16) {
-                    ForEach(Array(order.enumerated()), id: \.offset) { index, wind in
+                    ForEach(Array(order.prefix(store.seated.count).enumerated()), id: \.offset) { index, wind in
                         playerTile(seat(wind)).dealIn(index)
                     }
                 }
@@ -208,7 +210,12 @@ struct TableView: View {
             } else {
                 DiamondLayout {
                     ForEach(Array(order.enumerated()), id: \.offset) { index, wind in
-                        playerTile(seat(wind)).dealIn(index)
+                        // With three players North is empty felt: the slot is there, nothing is drawn.
+                        if wind.rawValue < store.seated.count {
+                            playerTile(seat(wind)).dealIn(index)
+                        } else {
+                            Color.clear
+                        }
                     }
                     centre
                 }
@@ -229,12 +236,14 @@ struct TableView: View {
                     Spacer(minLength: 0)
                     Text(wind.letter).themeText(.tileLetter, color: Theme.tileRed)
                 }
-                Text(store.name(seat)).themeText(.name, color: Theme.navy)
-                    .lineLimit(2)
+                // Same size as every other name; two lines at most, then "…".
+                NameLabel(name: store.name(seat), alignment: .leading)
+                    .themeText(.name, color: Theme.navy)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(Money.signed(balance))
                     .themeText(.tileMoney, color: balance < 0 ? Theme.red : Theme.navy)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(0.4)
                     .lineLimit(1)
                 PieSticks(status: store.pie(for: seat))
                     .frame(minHeight: 22, alignment: .leading)
@@ -242,7 +251,7 @@ struct TableView: View {
             .padding(.horizontal, 10)
             .padding(.top, 8)
             .padding(.bottom, 6)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .buttonStyle(TileButtonStyle())
         .accessibilityElement(children: .ignore)

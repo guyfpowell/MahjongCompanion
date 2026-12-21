@@ -9,7 +9,7 @@ struct SettingsView: View {
     @AppStorage(KeepAwake.enabledKey) private var keepScreenOn = true
 
     var body: some View {
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline) {
                     Text("Settings")

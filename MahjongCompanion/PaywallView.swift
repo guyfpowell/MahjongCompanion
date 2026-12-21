@@ -7,12 +7,9 @@ struct PaywallView: View {
     @Environment(\.dismiss) private var dismiss
 
     private static let features: [(title: String, detail: String)] = [
-        ("Unlimited sessions", "Play every week, as long as you like"),
-        ("Your group", "Everyone saved, ready to seat"),
-        ("Every session kept", "Games, winners and payments"),
-        ("Who still owes whom", "Tick payments off as they\u{2019}re made"),
-        ("Standings", "Who\u{2019}s up this year and all time"),
-        ("Pass on the scores", "Whoever tracks next gets everything"),
+        ("Every game night", "Score as many nights as your group plays."),
+        ("Pass the scores around", "Pass scoring to a friend\u{2019}s phone, then back."),
+        ("Nothing starts over", "Keep your group, scores and who owes whom."),
     ]
 
     var body: some View {
@@ -23,17 +20,18 @@ struct PaywallView: View {
                     .buttonStyle(BrassLinkStyle())
             }
             .padding(.top, 4)
+            .padding(.horizontal, Theme.pagePadding)
 
-            ScrollView {
+            PageScroll {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("The full card room")
+                    Text("Keep scoring game nights")
                         .themeText(.title)
                         .minimumScaleFactor(0.6)
                         .lineLimit(2)
                         .frame(maxWidth: .infinity, alignment: .center)
                         .multilineTextAlignment(.center)
                         .accessibilityAddTraits(.isHeader)
-                    Text("One payment. Yours for good.")
+                    Text("Pay once. No monthly fees, ever.")
                         .themeText(.label)
                         .frame(maxWidth: .infinity, alignment: .center)
                         .padding(.top, 8)
@@ -53,6 +51,7 @@ struct PaywallView: View {
                     }
                     .padding(.top, 34)
                 }
+                .padding(.horizontal, Theme.pagePadding)
                 .padding(.bottom, 16)
             }
 
@@ -74,9 +73,9 @@ struct PaywallView: View {
                     .disabled(access.isWorking)
             }
             .frame(maxWidth: .infinity)
+            .padding(.horizontal, Theme.pagePadding)
             .padding(.bottom, 8)
         }
-        .padding(.horizontal, Theme.pagePadding)
         .background { TableBackground() }
         .preferredColorScheme(.dark)
         .task { await access.refresh() }

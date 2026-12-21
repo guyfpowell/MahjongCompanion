@@ -15,7 +15,7 @@ struct HomeView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: 0) {
                 header
                 fan.padding(.top, compact ? 8 : 20)

@@ -60,12 +60,12 @@ One stretch of play, up to 24 hours from its first recorded hand.
 
 ## Line-up
 
-Four or five players at a table, their rules and their hands.
+Three, four or five players at a table, their rules and their hands.
 
 | Field | Type | Meaning |
 |---|---|---|
 | `id` | UUID | The line-up. |
-| `players` | array of Player | Four or five players. Position is the seat: index 0 starts as East, then South, West, North. A fifth player sits out each hand. |
+| `players` | array of Player | Three, four or five players. Position is the seat: index 0 starts as East, then South, West, North. With three players North is empty and nobody sits out. With five, a fifth player sits out each hand. A session can mix line-ups of 3, 4 and 5 players. |
 | `rules` | Rules | The rules this line-up played under. |
 | `events` | array of Event | Everything that happened, in order. |
 | `handSetups` | array of Hand setup, optional | Who sat out and who they bet on, for hands that differ from the default rotation. |

@@ -54,7 +54,7 @@ struct RecordView: View {
     // MARK: Body
 
     var body: some View {
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline) {
                     Text("\(store.name(winner)) wins")

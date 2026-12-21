@@ -12,7 +12,7 @@ struct StillOwedView: View {
     var body: some View {
         let groups = store.stillOwed(alsoShowing: tickedHere)
         let unpaid = groups.flatMap(\.payments).filter { !$0.paid }
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: 0) {
                 BackHomeButton().padding(.top, 4)
                 Text("Still owed")
@@ -57,10 +57,10 @@ struct StillOwedView: View {
                 Text("\(group.player.name) owes")
                     .themeText(.heading)
                     .font(AppFonts.marcellus(32, relativeTo: .title))
-                    .minimumScaleFactor(0.6)
                     .lineLimit(1)
                 Spacer(minLength: 8)
                 Text(Money.plain(group.total)).themeText(.money, color: Theme.heroAmount)
+                    .fixedSize()
             }
             .padding(.bottom, 12)
             .accessibilityElement(children: .combine)

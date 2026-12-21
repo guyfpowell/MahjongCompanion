@@ -41,10 +41,10 @@ struct SetupView: View {
 
     private var hasFifth: Bool { seatCount == GameState.maxPlayers }
 
-    private var canDeal: Bool { !fromCrew || picked.count >= GameState.playerCount }
+    private var canDeal: Bool { !fromCrew || picked.count >= GameState.minPlayers }
 
     var body: some View {
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline) {
                     Text("Take your seats")
@@ -103,7 +103,7 @@ struct SetupView: View {
 
     private var helperText: String {
         if fromCrew {
-            return "Tap who\u{2019}s here, in seat order from East. A fifth player sits out each game in turn."
+            return "Tap who\u{2019}s here, in seat order from East. Play with 3 or 4; a fifth sits out each game in turn."
         }
         return hasFifth
             ? "Tap a tile to change a name. East deals first. The fifth player sits out each game in turn."
@@ -177,15 +177,66 @@ struct SetupView: View {
     // MARK: Seats
 
     private var seats: some View {
-        let columns = typeSize.isAccessibilitySize
-            ? [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
-            : Array(repeating: GridItem(.flexible(), spacing: hasFifth ? 8 : 12), count: seatCount)
-        return LazyVGrid(columns: columns, spacing: 16) {
-            ForEach(0..<seatCount, id: \.self) { index in
+        SeatsLayout(shown: seatCount, twoColumns: typeSize.isAccessibilitySize) {
+            ForEach(0..<GameState.maxPlayers, id: \.self) { index in
                 seat(index).dealIn(index)
+                    // The fifth tile is always laid out, so the height is always that of five seats and
+                    // seating or unseating the fifth player never moves anything below. It is only out of
+                    // sight until a fifth player is seated.
+                    .opacity(index < seatCount ? 1 : 0)
+                    .allowsHitTesting(index < seatCount)
+                    .accessibilityHidden(index >= seatCount)
             }
         }
         .padding(.horizontal, 4)
+    }
+
+    /// The seat tiles, in one row (two to a row at the largest text sizes). Every tile is as tall as the
+    /// tallest tile could ever be, with four or with five seated, so tapping a name never moves anything.
+    private struct SeatsLayout: Layout {
+        /// How many of the five tiles are in use (four or five).
+        var shown: Int
+        var twoColumns: Bool
+        private let rowGap: CGFloat = 16
+        private let slots = GameState.maxPlayers
+
+        private func gap(_ columns: Int) -> CGFloat { columns == slots ? 8 : 12 }
+        private func columnWidth(_ columns: Int, in width: CGFloat) -> CGFloat {
+            (width - gap(columns) * CGFloat(columns - 1)) / CGFloat(columns)
+        }
+        private func tallest(_ subviews: Subviews, at width: CGFloat) -> CGFloat {
+            subviews.map { $0.sizeThatFits(ProposedViewSize(width: width, height: nil)).height }.max() ?? 0
+        }
+
+        private func plan(width: CGFloat, subviews: Subviews) -> (columns: Int, width: CGFloat, height: CGFloat, rows: Int) {
+            if twoColumns {
+                let w = columnWidth(2, in: width)
+                return (2, w, tallest(subviews, at: w), (slots + 1) / 2)
+            }
+            let height = max(tallest(subviews, at: columnWidth(GameState.playerCount, in: width)),
+                             tallest(subviews, at: columnWidth(slots, in: width)))
+            return (shown, columnWidth(shown, in: width), height, 1)
+        }
+
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            let width = proposal.width ?? 358
+            let p = plan(width: width, subviews: subviews)
+            return CGSize(width: width, height: CGFloat(p.rows) * p.height + CGFloat(p.rows - 1) * rowGap)
+        }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            let p = plan(width: bounds.width, subviews: subviews)
+            for (index, subview) in subviews.enumerated() {
+                guard index < shown else {
+                    subview.place(at: bounds.origin, anchor: .topLeading, proposal: .zero)
+                    continue
+                }
+                let x = bounds.minX + CGFloat(index % p.columns) * (p.width + gap(p.columns))
+                let y = bounds.minY + CGFloat(index / p.columns) * (p.height + rowGap)
+                subview.place(at: CGPoint(x: x, y: y), anchor: .topLeading,
+                              proposal: ProposedViewSize(width: p.width, height: p.height))
+            }
+        }
     }
 
     private func seat(_ index: Int) -> some View {
@@ -207,11 +258,11 @@ struct SetupView: View {
                 }
                 Rectangle().fill(Theme.tileRule).frame(height: 1).padding(.top, 4)
                 if fromCrew {
-                    Text(picked.indices.contains(index) ? picked[index].name : "")
+                    // Same size as every other name; two lines at most, then "…".
+                    NameLabel(name: picked.indices.contains(index) ? picked[index].name : "", lineGap: -4)
                         .themeText(.name, color: Theme.navy)
-                        .minimumScaleFactor(0.7)
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity, minHeight: Theme.minTouch)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: Theme.minTouch)
                 } else {
                     TextField("Name", text: $names[index])
                         .themeText(.name, color: Theme.navy)
@@ -221,7 +272,6 @@ struct SetupView: View {
                         .focused($focused, equals: index)
                         .onSubmit { focused = index < seatCount - 1 ? index + 1 : nil }
                         .frame(minHeight: Theme.minTouch)
-                        .minimumScaleFactor(0.7)
                         .accessibilityLabel(wind.map { "\($0.name) seat name" } ?? "Fifth player, sits out first")
                 }
             }
@@ -332,7 +382,7 @@ struct SetupView: View {
     }
 
     private var rulesSheet: some View {
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline) {
                     Text("House rules")

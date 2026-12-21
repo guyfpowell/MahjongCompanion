@@ -76,7 +76,7 @@ struct ProblemView: View {
     // MARK: Level one: four tiles
 
     private var picker: some View {
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .top) {
                     Text("What happened?")
@@ -144,7 +144,7 @@ struct ProblemView: View {
     // MARK: Level two: the form
 
     private func form(_ kind: Kind) -> some View {
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .top) {
                     Text(kind.title)

@@ -59,6 +59,21 @@ struct BookFileTests {
         #expect(try Book.read(data) == book)
     }
 
+    @Test func aThreePlayerSessionRoundTripsThroughTheFile() throws {
+        let players = ["Linda", "Priya", "Joan"].map { Player(name: $0) }
+        let events: [GameEvent] = [.win(winner: 1, source: .discard(from: 2), value: 25, jokers: .withJokers), .wallGame]
+        let lineUp = LineUp(players: players, settings: GameSettings(), events: events, started: true)
+        let session = Session(startedAt: Date(timeIntervalSince1970: 1_800_000_000),
+                              firstHandAt: Date(timeIntervalSince1970: 1_800_000_600),
+                              endedAt: Date(timeIntervalSince1970: 1_800_010_000), lineUps: [lineUp])
+        let book = Book(format: Book.currentFormat, sentAt: Date(timeIntervalSince1970: 1_800_020_000), sender: "Linda",
+                        sessions: [session], crew: [], paidPayments: [], houseRules: nil, houseRulesChangedAt: nil)
+        let read = try Book.read(try book.fileData())
+        #expect(read == book)
+        #expect(read.sessions[0].lineUps[0].game.seats == 3)
+        #expect(read.sessions[0].totals.balances == [-25, 75, -50])
+    }
+
     @Test func theFileIsPlainJsonWithTheAgreedShape() throws {
         let data = try richBook().fileData()
         let root = try json(data)

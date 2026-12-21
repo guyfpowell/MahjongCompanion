@@ -13,7 +13,7 @@ struct StandingsView: View {
 
     var body: some View {
         let rows = store.standings(for: range)
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: 0) {
                 BackHomeButton().padding(.top, 4)
 
@@ -32,10 +32,9 @@ struct StandingsView: View {
                         .padding(.top, 24)
                 }
 
-                let most = rows.map(\.wins).max() ?? 0
                 VStack(spacing: 0) {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                        line(rank: index + 1, row: row, most: most)
+                        line(rank: index + 1, row: row)
                         HairLine()
                     }
                 }
@@ -59,7 +58,7 @@ struct StandingsView: View {
                 if let top = rows.first, top.net > 0 {
                     Text(Money.signed(top.net))
                         .themeText(.hero)
-                        .minimumScaleFactor(0.7)
+                        .minimumScaleFactor(0.5)
                         .lineLimit(1)
                 }
             }
@@ -94,9 +93,8 @@ struct StandingsView: View {
 
     // MARK: Rows
 
-    private func line(rank: Int, row: StandingRow, most: Int) -> some View {
-        let dots = most > 0 && row.wins > 0 ? max(1, Int((5 * Double(row.wins) / Double(most)).rounded())) : 0
-        return Group {
+    private func line(rank: Int, row: StandingRow) -> some View {
+        Group {
             if typeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("\(rank). \(row.name)").themeText(.name)
@@ -106,18 +104,16 @@ struct StandingsView: View {
                 HStack(spacing: 12) {
                     Text("\(rank)").themeText(.lettering, color: Theme.brassLink)
                         .frame(width: 22, alignment: .leading)
+                    // A name that is too long ends in "…"; the wins and the money are always whole.
                     Text(row.name).themeText(.name)
                         .lineLimit(1)
-                        .frame(width: 72, alignment: .leading)
-                    HStack(spacing: 4) {
-                        ForEach(0..<dots, id: \.self) { WinDot(green: $0 % 2 == 1).scaleEffect(0.85) }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                    .accessibilityHidden(true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     Text(winsText(row.wins)).themeText(.label)
+                        .fixedSize()
                     Text(Money.signed(row.net))
                         .themeText(.lettering, color: row.net < 0 ? Theme.warningOnRack : Theme.text)
                         .frame(minWidth: 92, alignment: .trailing)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
             }
         }
